@@ -1,0 +1,331 @@
+{
+  "schema_version": 2,
+  "required_capabilities": [
+    "custom_pages",
+    "structured_arguments"
+  ],
+  "workspace_title": "麦麦生活台",
+  "pages": [
+    {
+      "id": "overview",
+      "title": "麦麦生活台",
+      "description": "聚合麦的一天、麦记、麦麦见闻、群关系与麦设的自适应全景看板",
+      "icon": "chart",
+      "mode": "custom",
+      "entry": "webui/panel.html",
+      "layout": "document",
+      "queries": {
+        "overview": {
+          "api": "webui_overview",
+          "version": "1",
+          "parameters": {
+            "month": {
+              "type": "string",
+              "required": false,
+              "max_length": 7
+            }
+          }
+        },
+        "calendar_month": {
+          "api": "webui_calendar_month",
+          "version": "1",
+          "parameters": {
+            "month": {
+              "type": "string",
+              "required": true,
+              "max_length": 7
+            }
+          }
+        },
+        "profile_probe": {
+          "api": "webui_profile_probe",
+          "version": "1",
+          "parameters": {
+            "topic": {
+              "type": "string",
+              "required": true,
+              "max_length": 120
+            }
+          }
+        },
+        "check_conflict": {
+          "api": "webui_check_conflict",
+          "version": "1",
+          "parameters": {
+            "start": {
+              "type": "string",
+              "required": true,
+              "max_length": 40
+            },
+            "end": {
+              "type": "string",
+              "required": false,
+              "max_length": 40
+            }
+          }
+        }
+      },
+      "actions": {
+        "day_wake": {
+          "api": "webui_day_wake",
+          "version": "1",
+          "parameters": {
+            "minutes": {
+              "type": "integer",
+              "required": false,
+              "minimum": 5,
+              "maximum": 240
+            }
+          }
+        },
+        "day_replan": {
+          "api": "webui_day_replan",
+          "version": "1",
+          "parameters": {},
+          "confirmation": "保留已发生部分和刚性约定，重新排列今日剩余柔性时段？"
+        },
+        "day_add_manual": {
+          "api": "webui_day_add_manual",
+          "version": "1",
+          "parameters": {
+            "start": {
+              "type": "string",
+              "required": true,
+              "max_length": 5
+            },
+            "end": {
+              "type": "string",
+              "required": true,
+              "max_length": 5
+            },
+            "title": {
+              "type": "string",
+              "required": true,
+              "max_length": 80
+            },
+            "flexibility": {
+              "type": "string",
+              "required": false,
+              "choices": [
+                "locked",
+                "soft",
+                "open"
+              ]
+            },
+            "day": {
+              "type": "string",
+              "required": false,
+              "max_length": 10
+            }
+          }
+        },
+        "day_add_note": {
+          "api": "webui_day_add_note",
+          "version": "1",
+          "parameters": {
+            "text": {
+              "type": "string",
+              "required": true,
+              "max_length": 300
+            }
+          }
+        },
+        "calendar_add_todo": {
+          "api": "webui_calendar_add_todo",
+          "version": "1",
+          "parameters": {
+            "owner_type": {
+              "type": "string",
+              "required": true,
+              "choices": [
+                "self",
+                "mutual",
+                "other",
+                "care_note"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "required": true,
+              "max_length": 300
+            },
+            "start": {
+              "type": "string",
+              "required": false,
+              "max_length": 40
+            },
+            "end": {
+              "type": "string",
+              "required": false,
+              "max_length": 40
+            },
+            "flexibility": {
+              "type": "string",
+              "required": false,
+              "choices": [
+                "locked",
+                "soft",
+                "open"
+              ]
+            },
+            "remind_days": {
+              "type": "integer",
+              "required": false,
+              "minimum": 0,
+              "maximum": 365
+            },
+            "target_user_id": {
+              "type": "string",
+              "required": false,
+              "max_length": 64
+            }
+          }
+        },
+        "calendar_update_todo": {
+          "api": "webui_calendar_update_todo",
+          "version": "1",
+          "parameters": {
+            "op": {
+              "type": "string",
+              "required": true,
+              "choices": [
+                "complete",
+                "cancel",
+                "confirm"
+              ]
+            },
+            "todo_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 120
+            }
+          }
+        },
+        "calendar_cleanup": {
+          "api": "webui_calendar_cleanup",
+          "version": "1",
+          "parameters": {},
+          "confirmation": "确认清理所有已完成或已过期的待办事项？"
+        },
+        "calendar_sync_holidays": {
+          "api": "webui_calendar_sync_holidays",
+          "version": "1",
+          "parameters": {}
+        },
+        "insights_collect": {
+          "api": "webui_insights_collect",
+          "version": "1",
+          "parameters": {}
+        },
+        "insights_digest": {
+          "api": "webui_insights_digest",
+          "version": "1",
+          "parameters": {}
+        },
+        "insights_clear_cooldowns": {
+          "api": "webui_insights_clear_cooldowns",
+          "version": "1",
+          "parameters": {},
+          "confirmation": "清空今日分享冷却后，麦麦可能会更快向活跃群分享精选见闻，继续？"
+        },
+        "circle_upsert_person": {
+          "api": "webui_circle_upsert_person",
+          "version": "1",
+          "parameters": {
+            "platform": {
+              "type": "string",
+              "required": false,
+              "max_length": 32
+            },
+            "user_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            },
+            "name": {
+              "type": "string",
+              "required": false,
+              "max_length": 64
+            },
+            "tags": {
+              "type": "array",
+              "required": false,
+              "max_items": 16,
+              "items": {
+                "type": "string",
+                "max_length": 40
+              }
+            },
+            "custom_note": {
+              "type": "string",
+              "required": false,
+              "max_length": 300
+            },
+            "is_bot": {
+              "type": "boolean",
+              "required": false
+            },
+            "owner_name": {
+              "type": "string",
+              "required": false,
+              "max_length": 64
+            },
+            "bot_role": {
+              "type": "string",
+              "required": false,
+              "max_length": 64
+            },
+            "persona_master": {
+              "type": "boolean",
+              "required": false
+            }
+          }
+        },
+        "circle_delete_person": {
+          "api": "webui_circle_delete_person",
+          "version": "1",
+          "parameters": {
+            "platform": {
+              "type": "string",
+              "required": false,
+              "max_length": 32
+            },
+            "user_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          },
+          "confirmation": "确认删除这条运行态人物关系记录？"
+        },
+        "circle_reset_affinity": {
+          "api": "webui_circle_reset_affinity",
+          "version": "1",
+          "parameters": {
+            "all": {
+              "type": "boolean",
+              "required": false
+            },
+            "platform": {
+              "type": "string",
+              "required": false,
+              "max_length": 32
+            },
+            "user_id": {
+              "type": "string",
+              "required": false,
+              "max_length": 64
+            }
+          },
+          "confirmation": "确认重置好感度？动态好感度将恢复为标签基准值。"
+        },
+        "profile_reset_clarity": {
+          "api": "webui_profile_reset_clarity",
+          "version": "1",
+          "parameters": {},
+          "confirmation": "确认重置所有会话的保密设定追问进度与已公开记录？"
+        }
+      }
+    }
+  ]
+}

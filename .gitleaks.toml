@@ -1,0 +1,4 @@
+title = "mai-panel gitleaks configuration"
+
+[extend]
+useDefault = true

@@ -1,0 +1,2084 @@
+<style>
+  .mp-root {
+    --mp-bg: var(--maibot-background, #f7f7f5);
+    --mp-surface: var(--maibot-surface, #ffffff);
+    --mp-fg: var(--maibot-foreground, #141413);
+    --mp-muted: var(--maibot-muted, #6f6e69);
+    --mp-soft: var(--maibot-soft, #f0efeb);
+    --mp-border: var(--maibot-border, rgba(20, 20, 19, 0.11));
+    --mp-primary: var(--maibot-primary, #2563eb);
+    --mp-primary-fg: var(--maibot-primary-foreground, #ffffff);
+    --mp-danger: var(--maibot-danger, #dc2626);
+    --mp-radius: var(--maibot-radius, 12px);
+    --mp-font-body: var(--maibot-font-body, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+    --mp-font-display: var(--maibot-font-display, var(--mp-font-body));
+    --mp-font-mono: var(--maibot-font-mono, ui-monospace, "JetBrains Mono", Menlo, monospace);
+    --mp-good: #16a34a;
+    --mp-warn: #d97706;
+    --mp-sleep: #6366f1;
+    --mp-locked: #e11d48;
+    --mp-soft-tag: #0284c7;
+    font-family: var(--mp-font-body);
+    color: var(--mp-fg);
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 16px 20px 36px;
+    box-sizing: border-box;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .mp-root *, .mp-root *::before, .mp-root *::after {
+    box-sizing: border-box;
+  }
+
+  .mp-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    background: var(--mp-surface);
+    border: 1px solid var(--mp-border);
+    border-radius: var(--mp-radius);
+  }
+
+  .mp-hero-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 540px;
+    min-width: 0;
+  }
+
+  .mp-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mp-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--mp-border);
+    background: var(--mp-soft);
+    color: var(--mp-fg);
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mp-pill-btn {
+    cursor: pointer;
+    transition: filter 0.15s ease, border-color 0.15s ease;
+    font-family: inherit;
+  }
+
+  .mp-pill-btn:hover {
+    filter: brightness(0.96);
+    border-color: var(--mp-primary);
+  }
+
+  .mp-pill-primary {
+    background: var(--mp-primary);
+    color: var(--mp-primary-fg);
+    border-color: transparent;
+  }
+
+  .mp-pill-good {
+    border-color: rgba(22, 163, 74, 0.35);
+    color: var(--mp-good);
+  }
+
+  .mp-pill-warn {
+    border-color: rgba(217, 119, 6, 0.35);
+    color: var(--mp-warn);
+  }
+
+  .mp-pill-sleep {
+    border-color: rgba(99, 102, 241, 0.35);
+    color: var(--mp-sleep);
+  }
+
+  .mp-pill-danger {
+    border-color: rgba(220, 38, 38, 0.35);
+    color: var(--mp-danger);
+  }
+
+  .mp-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: currentColor;
+    flex: 0 0 auto;
+  }
+
+  .mp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: calc(var(--mp-radius) * 0.72);
+    border: 1px solid var(--mp-border);
+    background: var(--mp-surface);
+    color: var(--mp-fg);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    line-height: 1.35;
+    transition: filter 0.12s ease, border-color 0.12s ease;
+  }
+
+  .mp-btn:hover:not(:disabled) {
+    filter: brightness(0.96);
+    border-color: var(--mp-primary);
+  }
+
+  .mp-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .mp-btn-primary {
+    background: var(--mp-primary);
+    color: var(--mp-primary-fg);
+    border-color: transparent;
+  }
+
+  .mp-btn-danger {
+    background: var(--mp-danger);
+    color: #ffffff;
+    border-color: transparent;
+  }
+
+  .mp-btn-sm {
+    padding: 3px 8px;
+    font-size: 11.5px;
+  }
+
+  .mp-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .mp-span-12 { grid-column: span 12; }
+  .mp-span-7 { grid-column: span 7; }
+  .mp-span-6 { grid-column: span 6; }
+  .mp-span-5 { grid-column: span 5; }
+
+  @media (max-width: 960px) {
+    .mp-span-7, .mp-span-6, .mp-span-5 {
+      grid-column: span 12;
+    }
+  }
+
+  .mp-card {
+    background: var(--mp-surface);
+    border: 1px solid var(--mp-border);
+    border-radius: var(--mp-radius);
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .mp-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--mp-border);
+  }
+
+  .mp-card-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mp-card-title {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .mp-muted {
+    color: var(--mp-muted);
+  }
+
+  .mp-mono {
+    font-family: var(--mp-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .mp-seg {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: calc(var(--mp-radius) * 0.72);
+    background: var(--mp-soft);
+    border: 1px solid var(--mp-border);
+    gap: 2px;
+  }
+
+  .mp-seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--mp-muted);
+    padding: 3px 9px;
+    font-size: 11.5px;
+    font-family: inherit;
+    border-radius: calc(var(--mp-radius) * 0.55);
+    cursor: pointer;
+  }
+
+  .mp-seg-btn.active {
+    background: var(--mp-surface);
+    color: var(--mp-fg);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+
+  .mp-expanded-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .mp-expanded-split {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .mp-subbox {
+    background: var(--mp-soft);
+    border: 1px solid var(--mp-border);
+    border-radius: calc(var(--mp-radius) * 0.8);
+    padding: 10px 12px;
+  }
+
+  .mp-subbox-title {
+    font-size: 12px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* 24h minimal ribbon */
+  .mp-ribbon-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mp-ribbon {
+    position: relative;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--mp-soft);
+    border: 1px solid var(--mp-border);
+    overflow: hidden;
+  }
+
+  .mp-ribbon-seg {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+    border-right: 1px solid rgba(255, 255, 255, 0.25);
+  }
+
+  .mp-ribbon-seg.past { opacity: 0.42; }
+  .mp-ribbon-seg.active { box-shadow: inset 0 0 0 1.5px var(--mp-fg); }
+  .mp-ribbon-seg.flex-open { background: rgba(22, 163, 74, 0.42); }
+  .mp-ribbon-seg.flex-soft { background: rgba(2, 132, 199, 0.48); }
+  .mp-ribbon-seg.flex-locked { background: rgba(225, 29, 72, 0.56); }
+  .mp-ribbon-seg.flex-sleep { background: rgba(99, 102, 241, 0.55); }
+
+  .mp-ribbon-now {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    width: 2px;
+    background: var(--mp-fg);
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  .mp-ribbon-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--mp-muted);
+    font-family: var(--mp-font-mono);
+  }
+
+  /* Flowing day blocks */
+  .mp-blocks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+    gap: 8px;
+  }
+
+  .mp-block-card {
+    border: 1px solid var(--mp-border);
+    border-radius: calc(var(--mp-radius) * 0.78);
+    padding: 8px 10px;
+    background: var(--mp-surface);
+    cursor: pointer;
+    transition: border-color 0.14s ease, transform 0.12s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+  }
+
+  .mp-block-card:hover {
+    border-color: var(--mp-primary);
+  }
+
+  .mp-block-card.past {
+    opacity: 0.56;
+    background: var(--mp-soft);
+  }
+
+  .mp-block-card.active {
+    border-color: var(--mp-primary);
+    box-shadow: 0 0 0 1px var(--mp-primary);
+  }
+
+  .mp-block-card.highlight {
+    border-color: var(--mp-warn);
+  }
+
+  .mp-block-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .mp-block-title {
+    font-weight: 600;
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mp-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    background: var(--mp-soft);
+    border: 1px solid var(--mp-border);
+    color: var(--mp-muted);
+    white-space: nowrap;
+  }
+
+  .mp-tag-locked { color: var(--mp-locked); border-color: rgba(225, 29, 72, 0.3); }
+  .mp-tag-soft { color: var(--mp-soft-tag); border-color: rgba(2, 132, 199, 0.3); }
+  .mp-tag-open { color: var(--mp-good); border-color: rgba(22, 163, 74, 0.3); }
+  .mp-tag-sleep { color: var(--mp-sleep); border-color: rgba(99, 102, 241, 0.3); }
+
+  .mp-pins-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Compact month calendar */
+  .mp-cal-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mp-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  .mp-cal-dow {
+    text-align: center;
+    font-size: 11px;
+    color: var(--mp-muted);
+    padding: 2px 0 4px;
+  }
+
+  .mp-cal-cell {
+    position: relative;
+    border: 1px solid var(--mp-border);
+    border-radius: 8px;
+    padding: 4px 3px 5px;
+    min-height: 46px;
+    background: var(--mp-surface);
+    color: var(--mp-fg);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    font-family: inherit;
+    transition: border-color 0.12s ease;
+  }
+
+  .mp-cal-cell.empty {
+    border-color: transparent;
+    background: transparent;
+    cursor: default;
+  }
+
+  .mp-cal-cell.weekend {
+    background: var(--mp-soft);
+  }
+
+  .mp-cal-cell.today {
+    border-color: var(--mp-primary);
+  }
+
+  .mp-cal-cell.selected {
+    background: var(--mp-primary);
+    color: var(--mp-primary-fg);
+    border-color: var(--mp-primary);
+  }
+
+  .mp-cal-cell.selected .mp-cal-sub,
+  .mp-cal-cell.selected .mp-cal-badge {
+    color: var(--mp-primary-fg);
+    opacity: 0.9;
+  }
+
+  .mp-cal-num {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  .mp-cal-sub {
+    font-size: 9.5px;
+    color: var(--mp-muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mp-cal-badge {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .mp-cal-badge.off { color: var(--mp-good); }
+  .mp-cal-badge.work { color: var(--mp-warn); }
+
+  .mp-cal-dots {
+    display: flex;
+    gap: 2px;
+    height: 5px;
+    align-items: center;
+  }
+
+  .mp-cal-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 999px;
+  }
+
+  /* Flush hairline list (todos & insights) */
+  .mp-flush-list {
+    border: 1px solid var(--mp-border);
+    border-radius: calc(var(--mp-radius) * 0.8);
+    overflow: hidden;
+    background: var(--mp-surface);
+  }
+
+  .mp-flush-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--mp-border);
+  }
+
+  .mp-flush-row:last-child {
+    border-bottom: 0;
+  }
+
+  .mp-flush-row.clickable {
+    cursor: pointer;
+  }
+
+  .mp-flush-row.clickable:hover {
+    background: var(--mp-soft);
+  }
+
+  .mp-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* Circle relation row & diverging affinity bar */
+  .mp-person-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--mp-border);
+    cursor: pointer;
+  }
+
+  .mp-person-row:last-child {
+    border-bottom: 0;
+  }
+
+  .mp-person-row:hover {
+    background: var(--mp-soft);
+  }
+
+  .mp-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--mp-soft);
+    border: 1px solid var(--mp-border);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 12px;
+    flex: 0 0 auto;
+  }
+
+  .mp-meter {
+    position: relative;
+    width: 78px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--mp-soft);
+    border: 1px solid var(--mp-border);
+    overflow: hidden;
+    flex: 0 0 auto;
+  }
+
+  .mp-meter-zero {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--mp-muted);
+    opacity: 0.45;
+  }
+
+  .mp-meter-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 999px;
+  }
+
+  .mp-meter-pos {
+    left: 50%;
+    background: #f59e0b;
+  }
+
+  .mp-meter-neg {
+    right: 50%;
+    background: #3b82f6;
+  }
+
+  .mp-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 4px;
+  }
+
+  .mp-input {
+    width: 100%;
+    padding: 6px 10px;
+    border-radius: calc(var(--mp-radius) * 0.65);
+    border: 1px solid var(--mp-border);
+    background: var(--mp-surface);
+    color: var(--mp-fg);
+    font-family: inherit;
+    font-size: 12.5px;
+  }
+
+  .mp-input-inline {
+    width: auto;
+    min-width: 130px;
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  /* Viewport-tracked overlay modal */
+  .mp-modal-layer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--maibot-viewport-top, 0px);
+    height: var(--maibot-viewport-height, 100vh);
+    background: rgba(0, 0, 0, 0.42);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 90;
+  }
+
+  .mp-modal {
+    width: min(560px, 100%);
+    max-height: calc(100% - 24px);
+    background: var(--mp-surface);
+    color: var(--mp-fg);
+    border: 1px solid var(--mp-border);
+    border-radius: var(--mp-radius);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.24);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .mp-modal.wide {
+    width: min(740px, 100%);
+  }
+
+  .mp-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--mp-border);
+  }
+
+  .mp-modal-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .mp-modal-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .mp-modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 11px 16px;
+    border-top: 1px solid var(--mp-border);
+    background: var(--mp-soft);
+  }
+
+  .mp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .mp-field-label {
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .mp-form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .mp-toast {
+    position: fixed;
+    right: 20px;
+    top: calc(var(--maibot-viewport-top, 0px) + 14px);
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: var(--mp-fg);
+    color: var(--mp-bg);
+    font-size: 12px;
+    z-index: 120;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  }
+
+  .mp-toast.error {
+    background: var(--mp-danger);
+    color: #ffffff;
+  }
+
+  .mp-empty {
+    text-align: center;
+    padding: 20px 12px;
+    color: var(--mp-muted);
+    font-size: 12.5px;
+  }
+</style>
+
+<div id="app" class="mp-root">
+  <div class="mp-empty">正在连接麦麦生活台...</div>
+</div>
+
+<script>
+(() => {
+  const app = document.getElementById("app");
+  const state = {
+    overview: null,
+    selectedMonth: "",
+    selectedDate: "",
+    todoFilter: "all",
+    insightsTab: "pool",
+    insightsExpanded: false,
+    circleTab: "group",
+    circleSearch: "",
+    highlightBlockId: "",
+    weekTab: "weekdays",
+    modal: null,
+    modalData: {},
+    busy: false,
+    toast: null,
+  };
+
+  let queue = Promise.resolve();
+  let pollTimer = null;
+  let toastTimer = null;
+
+  function enqueue(fn) {
+    const next = queue.then(fn, fn);
+    queue = next.catch(() => {});
+    return next;
+  }
+
+  function esc(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function showToast(text, isError = false) {
+    clearTimeout(toastTimer);
+    state.toast = { text, isError };
+    render();
+    toastTimer = setTimeout(() => {
+      state.toast = null;
+      render();
+    }, 3400);
+  }
+
+  function hhmm(iso) {
+    if (!iso || iso.length < 16) return "";
+    return iso.slice(11, 16);
+  }
+
+  function shortTime(iso) {
+    if (!iso) return "";
+    if (iso.length >= 16) return iso.slice(5, 16).replace("T", " ");
+    return iso;
+  }
+
+  function isoMinutes(iso, baseDate) {
+    if (!iso || iso.length < 16) return 0;
+    const d = iso.slice(0, 10);
+    const h = Number(iso.slice(11, 13));
+    const m = Number(iso.slice(14, 16));
+    let total = h * 60 + m;
+    if (baseDate && d > baseDate) total += 1440;
+    if (baseDate && d < baseDate) total -= 1440;
+    return Math.max(0, Math.min(1440, total));
+  }
+
+  function flexLabel(flex, sleeping) {
+    if (sleeping) return "睡眠";
+    if (flex === "locked") return "固定";
+    if (flex === "soft") return "柔性";
+    return "空闲";
+  }
+
+  function flexTagClass(flex, sleeping) {
+    if (sleeping) return "mp-tag-sleep";
+    if (flex === "locked") return "mp-tag-locked";
+    if (flex === "soft") return "mp-tag-soft";
+    return "mp-tag-open";
+  }
+
+  function ownerLabel(owner) {
+    const map = { self: "本人", mutual: "约定", other: "帮提醒", care_note: "关心" };
+    return map[owner] || owner;
+  }
+
+  function activeModules() {
+    const mods = state.overview?.modules || {};
+    return ["day", "calendar", "insights", "circle", "profile"].filter(
+      (key) => mods[key] && mods[key].installed && mods[key].ok && mods[key].data
+    );
+  }
+
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    const ins = state.overview?.modules?.insights?.data;
+    const running = ins && Object.values(ins.jobs || {}).some(Boolean);
+    if (running) {
+      pollTimer = setTimeout(() => {
+        void loadOverview(true);
+      }, 3000);
+    }
+  }
+
+  async function loadOverview(silent = false) {
+    if (!silent) {
+      state.busy = true;
+      render();
+    }
+    try {
+      const args = state.selectedMonth ? { month: state.selectedMonth } : {};
+      const data = await enqueue(() => window.maibot.query("overview", args));
+      state.overview = data;
+      const cal = data?.modules?.calendar?.data;
+      if (cal && !state.selectedMonth) state.selectedMonth = cal.month;
+      if (!state.selectedDate) {
+        state.selectedDate = data?.modules?.day?.data?.calendar_date || cal?.today || "";
+      }
+      schedulePoll();
+    } catch (err) {
+      showToast(err.message || "加载失败", true);
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function runAction(name, args = {}, successMsg = "") {
+    state.busy = true;
+    render();
+    try {
+      const res = await enqueue(() => window.maibot.action(name, args));
+      if (successMsg) showToast(successMsg);
+      await loadOverview(true);
+      return res;
+    } catch (err) {
+      showToast(err.message || "操作未完成", true);
+      return null;
+    } finally {
+      state.busy = false;
+      render();
+    }
+  }
+
+  async function switchMonth(delta) {
+    const current = state.selectedMonth || state.overview?.modules?.calendar?.data?.month;
+    if (!current) return;
+    const [y, m] = current.split("-").map(Number);
+    const dt = new Date(y, m - 1 + delta, 1);
+    const nextMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    state.selectedMonth = nextMonth;
+    try {
+      const calData = await enqueue(() => window.maibot.query("calendar_month", { month: nextMonth }));
+      if (state.overview?.modules?.calendar) {
+        state.overview.modules.calendar.data = calData;
+      }
+      render();
+    } catch (err) {
+      showToast(err.message || "切换月份失败", true);
+    }
+  }
+
+  function renderHero(active) {
+    const mods = state.overview?.modules || {};
+    const day = mods.day?.ok ? mods.day.data : null;
+    const cal = mods.calendar?.ok ? mods.calendar.data : null;
+    const prof = mods.profile?.ok ? mods.profile.data : null;
+    const ins = mods.insights?.ok ? mods.insights.data : null;
+
+    const pills = [];
+    if (day && day.ready) {
+      const sleeping = Boolean(day.state?.sleeping);
+      const blockTitle = day.state?.current_block?.title || "日常中";
+      const cls = sleeping ? "mp-pill-sleep" : "mp-pill-good";
+      const icon = sleeping ? "🌙 睡眠静默中" : "● 清醒在线";
+      pills.push(
+        `<span class="mp-pill ${cls}"><span class="mp-dot"></span>${esc(icon)} · ${esc(blockTitle)}</span>`
+      );
+      if (day.sleep_debt_minutes > 0) {
+        pills.push(`<span class="mp-pill mp-pill-warn">睡眠债 ${day.sleep_debt_minutes}m</span>`);
+      }
+      if (day.wake_until) {
+        pills.push(`<span class="mp-pill">临时唤醒至 ${esc(hhmm(day.wake_until))}</span>`);
+      }
+    }
+
+    if (cal && cal.ready) {
+      const ctx = cal.today_context || {};
+      const workLabel = ctx.is_workday ? "工作日" : "休息日";
+      const workCls = ctx.is_workday ? "" : "mp-pill-good";
+      pills.push(
+        `<span class="mp-pill ${workCls}">${esc(cal.today)} · ${esc(ctx.lunar || "")}${ctx.solar_term ? " · " + esc(ctx.solar_term) : ""} · ${workLabel}</span>`
+      );
+      const nextEv = (cal.upcoming_events || [])[0];
+      if (nextEv) {
+        pills.push(
+          `<span class="mp-pill">距「${esc(nextEv.title)}」${nextEv.days} 天</span>`
+        );
+      }
+    }
+
+    if (prof && active.length > 1) {
+      const entries = prof.entries || [];
+      const pub = entries.filter((e) => e.disclosure === "public").length;
+      const guarded = entries.length - pub;
+      const chasing = (prof.clarity || []).length;
+      const badge = chasing > 0 ? ` · ${chasing} 项追问中` : "";
+      pills.push(
+        `<button class="mp-pill mp-pill-btn ${chasing > 0 ? "mp-pill-warn" : ""}" data-open-modal="profile">` +
+        `人设档案 ${pub}公开/${guarded}保密${esc(badge)}</button>`
+      );
+    }
+
+    const actions = [];
+    if (day && day.ready) {
+      actions.push(`<button class="mp-btn" data-open-modal="day-wake">临时唤醒</button>`);
+    }
+    if (cal && cal.ready) {
+      actions.push(`<button class="mp-btn mp-btn-primary" data-open-modal="cal-add">+ 记待办</button>`);
+    }
+    if (ins && ins.ready) {
+      const collecting = Boolean(ins.jobs?.collect_now);
+      actions.push(
+        `<button class="mp-btn" data-action="insights_collect" ${collecting ? "disabled" : ""}>` +
+        `${collecting ? "采集中..." : "采集见闻"}</button>`
+      );
+    }
+    actions.push(`<button class="mp-btn" data-open-modal="modules">模块 (${active.length})</button>`);
+    actions.push(`<button class="mp-btn" data-refresh="1" ${state.busy ? "disabled" : ""}>↻ 刷新</button>`);
+
+    return `
+      <header class="mp-hero">
+        <div class="mp-hero-pills">
+          ${pills.length ? pills.join("") : '<span class="mp-pill">暂无运行中的生态模块，请在插件配置启用或安装联动插件</span>'}
+        </div>
+        <div class="mp-hero-actions">${actions.join("")}</div>
+      </header>
+    `;
+  }
+
+  function renderDayCard(spanClass, expanded) {
+    const day = state.overview.modules.day.data;
+    const links = state.overview.links || {};
+    if (!day.ready) {
+      return `<section class="mp-card ${spanClass}"><div class="mp-empty">麦的一天引擎尚未就绪</div></section>`;
+    }
+    const baseDate = day.calendar_date;
+    const nowMin = isoMinutes(day.now, baseDate);
+    const nowPct = ((nowMin / 1440) * 100).toFixed(2);
+    const blocks = day.effective_blocks || [];
+
+    const ribbonSegs = blocks.map((b) => {
+      const s = isoMinutes(b.start, baseDate);
+      let e = isoMinutes(b.end, baseDate);
+      if (e <= s) e = Math.min(1440, s + 15);
+      const left = ((s / 1440) * 100).toFixed(2);
+      const width = Math.max(0.8, ((e - s) / 1440) * 100).toFixed(2);
+      const cls = b.sleeping ? "flex-sleep" : `flex-${b.flexibility || "open"}`;
+      const isPast = e <= nowMin;
+      const isActive = s <= nowMin && nowMin < e;
+      return `<div class="mp-ribbon-seg ${cls} ${isPast ? "past" : ""} ${isActive ? "active" : ""}" ` +
+        `style="left:${left}%;width:${width}%" data-pick-block="${esc(b.id)}" ` +
+        `title="${esc(hhmm(b.start))}-${esc(hhmm(b.end))} ${esc(b.title)}"></div>`;
+    }).join("");
+
+    const blockCards = blocks.map((b) => {
+      const s = isoMinutes(b.start, baseDate);
+      const e = isoMinutes(b.end, baseDate);
+      const isPast = e <= nowMin && b.end.slice(0, 10) <= baseDate;
+      const isActive = b.start <= day.now && day.now < b.end;
+      const isHl = state.highlightBlockId === b.id;
+      const label = flexLabel(b.flexibility, b.sleeping);
+      const tagCls = flexTagClass(b.flexibility, b.sleeping);
+      const srcBadge = b.manual ? '<span class="mp-tag">临时</span>' : (String(b.id || "").startsWith("todo:") ? '<span class="mp-tag">约定</span>' : "");
+      return `
+        <button type="button" class="mp-block-card ${isPast ? "past" : ""} ${isActive ? "active" : ""} ${isHl ? "highlight" : ""}" data-open-block="${esc(b.id)}">
+          <div class="mp-block-top">
+            <span class="mp-mono mp-muted">${esc(hhmm(b.start))}–${esc(hhmm(b.end))}</span>
+            <span style="display:inline-flex;gap:4px">${srcBadge}<span class="mp-tag ${tagCls}">${esc(label)}</span></span>
+          </div>
+          <div class="mp-block-title">${esc(b.title)}</div>
+        </button>
+      `;
+    }).join("");
+
+    const pins = (links.day_pins || []).slice(0, 8).map((p) => {
+      const prefix = p.kind === "todo" ? "📌" : "📰";
+      return `<span class="mp-tag">${prefix} ${esc(p.time || "")} ${esc(p.title)}</span>`;
+    }).join("");
+
+    const weekPreview = expanded ? (() => {
+      const tpl = day.week_template || {};
+      const rows = (tpl.weekdays || []).map((b) =>
+        `<div class="mp-flush-row"><span class="mp-mono mp-muted">${esc(b.start)}–${esc(b.end)}</span><span>${esc(b.title)}</span></div>`
+      ).join("");
+      return `
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>工作日作息基准</span><button class="mp-btn mp-btn-sm" data-open-modal="day-week">完整本周与流水</button></div>
+          <div class="mp-flush-list">${rows || '<div class="mp-empty">暂无模板</div>'}</div>
+        </div>
+      `;
+    })() : "";
+
+    const bodyHtml = `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="mp-ribbon-wrap">
+          <div class="mp-ribbon">
+            ${ribbonSegs}
+            <div class="mp-ribbon-now" style="left:${nowPct}%"></div>
+          </div>
+          <div class="mp-ribbon-ticks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+        </div>
+        <div class="mp-blocks-grid">${blockCards || '<div class="mp-empty">今日暂无时段</div>'}</div>
+        ${pins ? `<div class="mp-pins-row"><span class="mp-muted" style="font-size:11.5px;align-self:center;">今日足迹：</span>${pins}</div>` : ""}
+      </div>
+    `;
+
+    return `
+      <section class="mp-card ${spanClass}">
+        <div class="mp-card-head">
+          <div class="mp-card-title-wrap">
+            <h2 class="mp-card-title">今日作息与日程</h2>
+            <span class="mp-tag">${esc(day.preset)} · ${esc(day.volatility_level)}</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button class="mp-btn mp-btn-sm" data-open-modal="day-manual">+ 临时日程</button>
+            <button class="mp-btn mp-btn-sm" data-open-modal="day-note">记近况</button>
+            <button class="mp-btn mp-btn-sm" data-action="day_replan">重排软安排</button>
+          </div>
+        </div>
+        ${expanded ? `<div class="mp-expanded-split">${bodyHtml}${weekPreview}</div>` : bodyHtml}
+        <div class="mp-card-foot">
+          <span class="mp-muted" style="font-size:11.5px;">模型状态句：「${esc(day.state?.anchor || "无")}」</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="mp-tag">爬楼 ${(day.catchup || []).length} · 控频 ${(day.frequency || []).length}</span>
+            <button class="mp-btn mp-btn-sm" data-open-modal="day-week">本周模板与流水</button>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderCalendarCard(spanClass, expanded) {
+    const cal = state.overview.modules.calendar.data;
+    const links = state.overview.links || {};
+    const userLabels = links.user_labels || {};
+    if (!cal.ready) {
+      return `<section class="mp-card ${spanClass}"><div class="mp-empty">麦记存储尚未就绪</div></section>`;
+    }
+
+    const days = cal.days || [];
+    const todos = cal.todos || [];
+    const todoDates = new Map();
+    for (const t of todos) {
+      if (t.status === "open" && t.start) {
+        const d = t.start.slice(0, 10);
+        todoDates.set(d, (todoDates.get(d) || 0) + 1);
+      }
+    }
+
+    const firstDow = days.length ? days[0].weekday : 1;
+    const cells = [];
+    for (let i = 1; i < firstDow; i++) {
+      cells.push('<div class="mp-cal-cell empty"></div>');
+    }
+    for (const d of days) {
+      const isToday = d.date === cal.today;
+      const isSel = d.date === state.selectedDate;
+      const hasTodo = todoDates.get(d.date) || 0;
+      const ev = (d.events || [])[0];
+      const badge = d.is_weekend && d.is_workday
+        ? '<span class="mp-cal-badge work">班</span>'
+        : (!d.is_weekend && !d.is_workday ? '<span class="mp-cal-badge off">休</span>' : "");
+      const subText = ev ? ev.title : (d.solar_term || d.lunar.replace(/^农历/, ""));
+      const dots = [];
+      if (ev && (ev.kind === "birthday" || ev.kind === "anniversary")) {
+        dots.push('<span class="mp-cal-dot" style="background:var(--mp-locked)"></span>');
+      }
+      if (hasTodo > 0) {
+        dots.push('<span class="mp-cal-dot" style="background:var(--mp-primary)"></span>');
+      }
+      cells.push(`
+        <button type="button" class="mp-cal-cell ${d.is_weekend ? "weekend" : ""} ${isToday ? "today" : ""} ${isSel ? "selected" : ""}" data-select-date="${esc(d.date)}">
+          ${badge}
+          <span class="mp-cal-num">${d.day}</span>
+          <span class="mp-cal-sub">${esc(subText)}</span>
+          <span class="mp-cal-dots">${dots.join("")}</span>
+        </button>
+      `);
+    }
+
+    const filteredTodos = todos.filter((t) => {
+      if (state.todoFilter !== "all" && t.owner_type !== state.todoFilter) return false;
+      if (state.selectedDate && state.selectedDate !== "__all__" && t.start) {
+        return t.start.slice(0, 10) === state.selectedDate || t.status === "open";
+      }
+      return true;
+    }).sort((a, b) => {
+      const aMatch = state.selectedDate && a.start && a.start.slice(0, 10) === state.selectedDate ? 0 : 1;
+      const bMatch = state.selectedDate && b.start && b.start.slice(0, 10) === state.selectedDate ? 0 : 1;
+      if (aMatch !== bMatch) return aMatch - bMatch;
+      return (a.status !== "open") - (b.status !== "open");
+    });
+
+    const todoRows = filteredTodos.slice(0, expanded ? 16 : 8).map((t) => {
+      const done = t.status !== "open";
+      const targetName = t.target_user_id ? (userLabels[t.target_user_id] || t.target_user_id) : "";
+      const dateMatch = state.selectedDate && t.start && t.start.slice(0, 10) === state.selectedDate;
+      const confirmBtn = t.agreement === "proposed" && !done
+        ? `<button class="mp-btn mp-btn-sm mp-btn-primary" data-todo-op="confirm" data-todo-id="${esc(t.id)}">确认</button>`
+        : "";
+      const doneBtn = !done
+        ? `<button class="mp-btn mp-btn-sm" data-todo-op="complete" data-todo-id="${esc(t.id)}">完成</button>`
+        : `<span class="mp-tag">${t.status === "done" ? "已完成" : "已取消"}</span>`;
+      const cancelBtn = !done
+        ? `<button class="mp-btn mp-btn-sm" data-todo-op="cancel" data-todo-id="${esc(t.id)}">取消</button>`
+        : "";
+      return `
+        <div class="mp-flush-row">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="mp-tag">${esc(ownerLabel(t.owner_type))}</span>
+              ${t.agreement === "proposed" ? '<span class="mp-tag mp-pill-warn">待确认</span>' : ""}
+              ${dateMatch ? '<span class="mp-tag mp-tag-open">所选日</span>' : ""}
+              <span style="${done ? "text-decoration:line-through;opacity:.6;" : ""}font-weight:500;">${esc(t.text)}</span>
+            </div>
+            <div class="mp-muted" style="font-size:11px;margin-top:2px;">
+              ${t.start ? `<span class="mp-mono">${esc(shortTime(t.start))}</span>` : "未定时"}
+              ${targetName ? ` · 对象 ${esc(targetName)}` : ""}
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;flex:0 0 auto;">${confirmBtn}${doneBtn}${cancelBtn}</div>
+        </div>
+      `;
+    }).join("");
+
+    const monthGridHtml = `
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div class="mp-cal-bar">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button class="mp-btn mp-btn-sm" data-month-delta="-1">‹</button>
+            <strong class="mp-mono">${esc(cal.month)}</strong>
+            <button class="mp-btn mp-btn-sm" data-month-delta="1">›</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="mp-btn mp-btn-sm" data-select-date="${esc(cal.today)}">今日</button>
+            <button class="mp-btn mp-btn-sm" data-open-modal="cal-holidays">调休与生日</button>
+          </div>
+        </div>
+        <div class="mp-cal-grid">
+          <div class="mp-cal-dow">一</div><div class="mp-cal-dow">二</div><div class="mp-cal-dow">三</div>
+          <div class="mp-cal-dow">四</div><div class="mp-cal-dow">五</div><div class="mp-cal-dow">六</div><div class="mp-cal-dow">日</div>
+          ${cells.join("")}
+        </div>
+      </div>
+    `;
+
+    const filters = ["all", "self", "mutual", "other", "care_note"].map((f) => {
+      const label = f === "all" ? "全部" : ownerLabel(f);
+      return `<button class="mp-seg-btn ${state.todoFilter === f ? "active" : ""}" data-todo-filter="${f}">${label}</button>`;
+    }).join("");
+
+    const todoListHtml = `
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div class="mp-seg">${filters}</div>
+          <button class="mp-btn mp-btn-sm" data-action="calendar_cleanup">清理已结束</button>
+        </div>
+        <div class="mp-flush-list">${todoRows || '<div class="mp-empty">暂无符合条件的待办</div>'}</div>
+      </div>
+    `;
+
+    return `
+      <section class="mp-card ${spanClass}">
+        <div class="mp-card-head">
+          <div class="mp-card-title-wrap">
+            <h2 class="mp-card-title">月历与待办</h2>
+            <span class="mp-tag">待办 ${todos.filter((t) => t.status === "open").length}</span>
+          </div>
+          <button class="mp-btn mp-btn-sm mp-btn-primary" data-open-modal="cal-add">+ 记待办</button>
+        </div>
+        ${expanded ? `<div class="mp-expanded-split">${monthGridHtml}${todoListHtml}</div>` : `${monthGridHtml}${todoListHtml}`}
+      </section>
+    `;
+  }
+
+  function renderInsightsCard(spanClass, expanded) {
+    const ins = state.overview.modules.insights.data;
+    const links = state.overview.links || {};
+    if (!ins.ready) {
+      return `<section class="mp-card ${spanClass}"><div class="mp-empty">麦麦见闻存储尚未就绪</div></section>`;
+    }
+
+    const healthList = ins.health || [];
+    const okCount = healthList.filter((h) => h.ok).length;
+    const healthText = healthList.length ? `源 ${okCount}/${healthList.length} 正常` : "未拉取订阅源";
+    const shareWin = links.day_share_window;
+    const winPill = shareWin
+      ? `<span class="mp-tag ${shareWin.allowed ? "mp-tag-open" : "mp-tag-sleep"}">${shareWin.allowed ? "空闲可分享" : (shareWin.reason === "sleeping" ? "夜间睡眠暂缓" : "忙碌中暂缓")}</span>`
+      : "";
+
+    const items = ins.items || [];
+    const visibleCount = state.insightsExpanded ? items.length : (expanded ? 8 : 5);
+    const itemRows = items.slice(0, visibleCount).map((row) => {
+      const shared = (row.shared_targets || []).length > 0;
+      const badge = shared
+        ? '<span class="mp-tag mp-tag-open">已分享</span>'
+        : (row.prepared ? '<span class="mp-tag mp-tag-soft">已精选</span>' : '<span class="mp-tag">待整理</span>');
+      const snippet = row.insight || row.summary || "暂无摘要";
+      return `
+        <div class="mp-flush-row clickable" data-open-insight="${esc(row.id)}">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="mp-tag">${esc(row.source)}</span>
+              ${badge}
+              <strong style="font-size:12.5px;">${esc(row.title)}</strong>
+            </div>
+            <div class="mp-muted mp-clamp-2" style="font-size:12px;margin-top:3px;">${esc(snippet)}</div>
+          </div>
+          <span class="mp-mono mp-muted" style="font-size:11px;flex:0 0 auto;">${esc(hhmm(row.published_at))}</span>
+        </div>
+      `;
+    }).join("");
+
+    const digestRows = [
+      ...(ins.digests || []).map((d) => `
+        <div class="mp-flush-row">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;"><span class="mp-tag mp-tag-soft">汇总</span><span class="mp-mono mp-muted" style="font-size:11px;">${esc(shortTime(d.at))} · ${d.item_count} 条</span></div>
+            <div style="margin-top:4px;white-space:pre-wrap;">${esc(d.overview)}</div>
+          </div>
+        </div>
+      `),
+      ...(ins.summaries || []).map((s) => `
+        <div class="mp-flush-row">
+          <div style="min-width:0;flex:1;">
+            <div class="mp-tag">群聊总结</div>
+            <div class="mp-muted" style="margin-top:4px;">${esc(s.key)} · ${esc(s.receipt)}</div>
+          </div>
+        </div>
+      `),
+    ].join("");
+
+    const collecting = Boolean(ins.jobs?.collect_now);
+    const digesting = Boolean(ins.jobs?.digest_now);
+
+    return `
+      <section class="mp-card ${spanClass}">
+        <div class="mp-card-head">
+          <div class="mp-card-title-wrap">
+            <h2 class="mp-card-title">见闻池与总结</h2>
+            ${winPill}
+            <button class="mp-btn mp-btn-sm" data-open-modal="ins-health">${esc(healthText)}</button>
+          </div>
+          <div class="mp-seg">
+            <button class="mp-seg-btn ${state.insightsTab === "pool" ? "active" : ""}" data-ins-tab="pool">材料池 (${items.length})</button>
+            <button class="mp-seg-btn ${state.insightsTab === "digest" ? "active" : ""}" data-ins-tab="digest">汇总 (${(ins.digests || []).length})</button>
+          </div>
+        </div>
+        <div class="mp-flush-list">
+          ${state.insightsTab === "pool"
+            ? (itemRows || '<div class="mp-empty">今日暂无采集到的见闻</div>')
+            : (digestRows || '<div class="mp-empty">今日暂未生成汇总</div>')}
+        </div>
+        ${state.insightsTab === "pool" && items.length > visibleCount
+          ? `<button class="mp-btn mp-btn-sm" data-toggle-insights="1">展开剩余 ${items.length - visibleCount} 条</button>`
+          : (state.insightsExpanded && items.length > 5 ? `<button class="mp-btn mp-btn-sm" data-toggle-insights="1">收起列表</button>` : "")}
+        <div class="mp-card-foot">
+          <span class="mp-muted" style="font-size:11.5px;">待整理 ${ins.counts?.pending ?? 0} · 已精选 ${ins.counts?.prepared ?? 0} · 冷却 ${ins.cooldown_count ?? 0}</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="mp-btn mp-btn-sm" data-action="insights_collect" ${collecting ? "disabled" : ""}>${collecting ? "采集中..." : "立即采集"}</button>
+            <button class="mp-btn mp-btn-sm" data-action="insights_digest" ${digesting ? "disabled" : ""}>${digesting ? "整理中..." : "立即整理"}</button>
+            <button class="mp-btn mp-btn-sm" data-action="insights_clear_cooldowns">清空冷却</button>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderCircleCard(spanClass, expanded) {
+    const circle = state.overview.modules.circle.data;
+    const links = state.overview.links || {};
+    const q = state.circleSearch.trim().toLowerCase();
+    const allPeople = circle.people || [];
+    const filtered = allPeople.filter((p) => {
+      if (state.circleTab === "bots" && !p.is_bot) return false;
+      if (!q) return true;
+      return (
+        String(p.name || "").toLowerCase().includes(q) ||
+        String(p.user_id || "").toLowerCase().includes(q) ||
+        String(p.custom_note || "").toLowerCase().includes(q) ||
+        (p.tags || []).some((t) => t.toLowerCase().includes(q))
+      );
+    });
+
+    const scopeKey = state.circleTab === "private" ? "private_affinity" : "group_affinity";
+    const rowsHtml = filtered.slice(0, expanded ? 24 : 12).map((p) => {
+      const track = p[scopeKey] || { base: 0.5, offset: 0, weight: 1.0 };
+      const delta = (track.base - 0.5) + track.offset;
+      const pct = Math.min(50, Math.round(Math.abs(delta) * 100));
+      const meterCls = delta >= 0 ? "mp-meter-pos" : "mp-meter-neg";
+      const badges = [
+        p.is_admin ? '<span class="mp-tag mp-tag-locked">管理</span>' : "",
+        p.persona_master ? '<span class="mp-tag mp-tag-open">主人</span>' : "",
+        p.is_bot ? '<span class="mp-tag mp-tag-sleep">Bot</span>' : "",
+        ...(p.tags || []).slice(0, 3).map((t) => `<span class="mp-tag">${esc(t)}</span>`),
+      ].filter(Boolean).join("");
+      const sleepTag = links.day_sleeping && Object.keys(links.sleep_streams || {}).length > 0
+        ? '<span title="当前夜间睡眠静默生效中">🌙</span>'
+        : "";
+      const initial = String(p.name || p.user_id || "?").slice(0, 1);
+      return `
+        <div class="mp-person-row" data-open-person="${esc(p.platform)}:${esc(p.user_id)}">
+          <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
+            <span class="mp-avatar">${esc(initial)}</span>
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <strong style="font-size:12.5px;">${esc(p.name)}</strong>
+                <span class="mp-mono mp-muted" style="font-size:11px;">${esc(p.user_id)}</span>
+                ${badges}
+              </div>
+              ${p.custom_note ? `<div class="mp-muted" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.custom_note)}</div>` : ""}
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex:0 0 auto;">
+            <div class="mp-meter" title="基准 ${track.base} · 动态偏移 ${track.offset >= 0 ? "+" : ""}${track.offset}">
+              <div class="mp-meter-zero"></div>
+              <div class="mp-meter-fill ${meterCls}" style="width:${pct}%"></div>
+            </div>
+            <span class="mp-tag mp-mono">${sleepTag}${Number(track.weight).toFixed(2)}x</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const setsBox = expanded ? `
+      <div class="mp-subbox">
+        <div class="mp-subbox-title"><span>公共群集合 (@set)</span><span class="mp-tag">${(circle.group_sets || []).length} 个</span></div>
+        <div class="mp-flush-list">
+          ${(circle.group_sets || []).map((s) => `
+            <div class="mp-flush-row">
+              <strong>@set:${esc(s.name)}</strong>
+              <span class="mp-mono mp-muted">${esc((s.members || []).join(", ") || "空")}</span>
+            </div>
+          `).join("") || '<div class="mp-empty">暂无公共群集合</div>'}
+        </div>
+      </div>
+    ` : "";
+
+    const listBox = `<div class="mp-flush-list">${rowsHtml || '<div class="mp-empty">暂无匹配人物</div>'}</div>`;
+
+    return `
+      <section class="mp-card ${spanClass}">
+        <div class="mp-card-head">
+          <div class="mp-card-title-wrap">
+            <h2 class="mp-card-title">群关系与好感</h2>
+            <div class="mp-seg">
+              <button class="mp-seg-btn ${state.circleTab === "group" ? "active" : ""}" data-circle-tab="group">群聊</button>
+              <button class="mp-seg-btn ${state.circleTab === "private" ? "active" : ""}" data-circle-tab="private">私聊</button>
+              <button class="mp-seg-btn ${state.circleTab === "bots" ? "active" : ""}" data-circle-tab="bots">仅Bot</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <input class="mp-input mp-input-inline" type="search" placeholder="搜索称呼 / QQ / 标签" value="${esc(state.circleSearch)}" data-circle-search="1" />
+            <button class="mp-btn mp-btn-sm mp-btn-primary" data-open-modal="circle-new">+ 新增</button>
+          </div>
+        </div>
+        ${expanded ? `<div class="mp-expanded-split">${listBox}${setsBox}</div>` : listBox}
+        <div class="mp-card-foot">
+          <span class="mp-muted" style="font-size:11.5px;">共 ${allPeople.length} 人 · 公共集合 ${(circle.group_sets || []).length} 个</span>
+          <div style="display:flex;gap:6px;">
+            ${!expanded ? `<button class="mp-btn mp-btn-sm" data-open-modal="circle-sets">公共集合与控频</button>` : ""}
+            <button class="mp-btn mp-btn-sm" data-action="circle_reset_affinity" data-action-args='{"all":true}'>重置全员好感</button>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderProfileContent(prof) {
+    const entries = prof.entries || [];
+    const groups = [
+      { key: "public", label: "公开设定", cls: "mp-tag-open" },
+      { key: "shy", label: "追问松口 (shy)", cls: "mp-tag-soft" },
+      { key: "private", label: "绝对保密 (private)", cls: "mp-tag-locked" },
+    ];
+
+    const entryBlocks = groups.map((g) => {
+      const rows = entries.filter((e) => e.disclosure === g.key);
+      if (!rows.length) return "";
+      return `
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>${esc(g.label)}</span><span class="mp-tag ${g.cls}">${rows.length}</span></div>
+          <div class="mp-flush-list">
+            ${rows.map((r) => `
+              <div class="mp-flush-row">
+                <div>
+                  <strong>${esc(r.key)}</strong>
+                  <span style="margin-left:8px;">${esc(r.value)}</span>
+                  ${r.teaser ? `<div class="mp-muted" style="font-size:11.5px;">线索：${esc(r.teaser)}</div>` : ""}
+                </div>
+                ${r.disclosure === "shy" ? `<span class="mp-tag">${esc(r.resistance)}</span>` : ""}
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }).filter(Boolean).join("");
+
+    const extras = [];
+    if (prof.routine_note) extras.push(`<div class="mp-flush-row"><strong>作息习惯</strong><span>${esc(prof.routine_note)}</span></div>`);
+    if (prof.likes_and_dislikes) extras.push(`<div class="mp-flush-row"><strong>喜好雷区</strong><span>${esc(prof.likes_and_dislikes)}</span></div>`);
+    if (prof.mode === "freeform" && prof.freeform_text) {
+      extras.push(`<div class="mp-flush-row"><strong>自由人设</strong><span style="white-space:pre-wrap;">${esc(prof.freeform_text)}</span></div>`);
+    }
+
+    const clarityRows = (prof.clarity || []).map((c) => `
+      <div class="mp-flush-row">
+        <div style="min-width:0;flex:1;">
+          <div><strong>${esc(c.key)}</strong> <span class="mp-muted mp-mono" style="font-size:11px;">${esc(c.user_id)}</span></div>
+          <div style="height:6px;background:var(--mp-soft);border-radius:4px;margin-top:5px;overflow:hidden;">
+            <div style="height:100%;width:${c.percent}%;background:var(--mp-primary);"></div>
+          </div>
+        </div>
+        <span class="mp-tag">${esc(c.stage)} ${c.percent}%</span>
+      </div>
+    `).join("");
+
+    const probeResult = state.modalData.probeResult;
+    const probeHtml = probeResult ? `
+      <div class="mp-flush-list">
+        ${(probeResult.entries || []).map((e) => `
+          <div class="mp-flush-row">
+            <div><strong>${esc(e.key)}</strong> <span class="mp-tag">${esc(e.status)}</span></div>
+            <span>${esc(e.value || e.teaser || e.policy || "")}</span>
+          </div>
+        `).join("") || `<div class="mp-empty">${esc(probeResult.policy || "未命中具体档案")}</div>`}
+      </div>
+    ` : "";
+
+    return `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${extras.length ? `<div class="mp-flush-list">${extras.join("")}</div>` : ""}
+        ${entryBlocks || '<div class="mp-empty">暂无结构化设定条目</div>'}
+        <div class="mp-subbox">
+          <div class="mp-subbox-title">
+            <span>追问松口进度（已公开 ${prof.known_count || 0} 项）</span>
+            <button class="mp-btn mp-btn-sm" data-action="profile_reset_clarity">重置追问进度</button>
+          </div>
+          <div class="mp-flush-list">${clarityRows || '<div class="mp-empty">暂无正在追问的保密设定</div>'}</div>
+        </div>
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>按话题模拟试查</span></div>
+          <div style="display:flex;gap:8px;">
+            <input id="mp-probe-input" class="mp-input" placeholder="输入群友可能问的话题，如：你在哪上学、作息" value="${esc(state.modalData.probeTopic || "")}" />
+            <button class="mp-btn mp-btn-primary" data-run-probe="1">试查</button>
+          </div>
+          <div style="margin-top:8px;">${probeHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderProfileStandaloneCard() {
+    const prof = state.overview.modules.profile.data;
+    return `
+      <section class="mp-card mp-span-12">
+        <div class="mp-card-head">
+          <div class="mp-card-title-wrap">
+            <h2 class="mp-card-title">麦麦人设档案与追问进度</h2>
+            <span class="mp-tag">${esc(prof.mode)}</span>
+          </div>
+        </div>
+        ${renderProfileContent(prof)}
+      </section>
+    `;
+  }
+
+  function renderGrid(active) {
+    const main = active.filter((m) => m !== "profile");
+    if (!active.length) {
+      return `
+        <section class="mp-card mp-span-12">
+          <div class="mp-empty">
+            未检测到已启用的生态插件（麦的一天 / 麦记 / 麦麦见闻 / 群关系 / 麦设）。请确认对应插件已安装并启用。
+          </div>
+        </section>
+      `;
+    }
+    if (!main.length && active.includes("profile")) {
+      return `<div class="mp-grid">${renderProfileStandaloneCard()}</div>`;
+    }
+
+    const cards = [];
+    const renderOne = (mod, span, exp) => {
+      if (mod === "day") return renderDayCard(span, exp);
+      if (mod === "calendar") return renderCalendarCard(span, exp);
+      if (mod === "insights") return renderInsightsCard(span, exp);
+      if (mod === "circle") return renderCircleCard(span, exp);
+      return "";
+    };
+
+    if (main.length === 1) {
+      cards.push(renderOne(main[0], "mp-span-12", true));
+    } else if (main.length === 2) {
+      if (main.includes("day") && main.includes("calendar")) {
+        cards.push(renderOne("day", "mp-span-7", false));
+        cards.push(renderOne("calendar", "mp-span-5", false));
+      } else {
+        cards.push(renderOne(main[0], "mp-span-6", false));
+        cards.push(renderOne(main[1], "mp-span-6", false));
+      }
+    } else if (main.length === 3) {
+      if (main.includes("day") && main.includes("calendar")) {
+        const third = main.find((m) => m !== "day" && m !== "calendar");
+        cards.push(renderOne("day", "mp-span-7", false));
+        cards.push(renderOne("calendar", "mp-span-5", false));
+        cards.push(renderOne(third, "mp-span-12", true));
+      } else {
+        cards.push(renderOne(main[0], "mp-span-6", false));
+        cards.push(renderOne(main[1], "mp-span-6", false));
+        cards.push(renderOne(main[2], "mp-span-12", true));
+      }
+    } else {
+      cards.push(renderOne("day", "mp-span-7", false));
+      cards.push(renderOne("calendar", "mp-span-5", false));
+      cards.push(renderOne("insights", "mp-span-7", false));
+      cards.push(renderOne("circle", "mp-span-5", false));
+    }
+
+    return `<div class="mp-grid">${cards.join("")}</div>`;
+  }
+
+  function renderModal() {
+    if (!state.modal) return "";
+    const mods = state.overview?.modules || {};
+    let title = "";
+    let body = "";
+    let foot = '<button class="mp-btn" data-close-modal="1">关闭</button>';
+    let wide = false;
+
+    if (state.modal === "day-wake") {
+      title = "临时唤醒麦麦";
+      body = `
+        <div class="mp-field">
+          <label class="mp-field-label" for="mp-wake-min">保持清醒分钟数（5 – 240）</label>
+          <input id="mp-wake-min" class="mp-input" type="number" min="5" max="240" value="${esc(state.modalData.minutes || 15)}" />
+        </div>
+      `;
+      foot = '<button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-wake">确认唤醒</button>';
+    } else if (state.modal === "day-manual") {
+      title = "添加今日临时日程";
+      body = `
+        <div class="mp-field">
+          <label class="mp-field-label" for="mp-man-title">活动名称</label>
+          <input id="mp-man-title" class="mp-input" maxlength="80" placeholder="例如：和朋友出去吃饭" />
+        </div>
+        <div class="mp-form-row">
+          <div class="mp-field"><label class="mp-field-label" for="mp-man-start">开始时间</label><input id="mp-man-start" class="mp-input" type="time" value="19:00" /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-man-end">结束时间</label><input id="mp-man-end" class="mp-input" type="time" value="20:30" /></div>
+        </div>
+        <div class="mp-field">
+          <label class="mp-field-label" for="mp-man-flex">日程刚度</label>
+          <select id="mp-man-flex" class="mp-input">
+            <option value="locked">locked（固定安排，不可打断）</option>
+            <option value="soft">soft（常规安排，可协商）</option>
+            <option value="open">open（空闲安排）</option>
+          </select>
+        </div>
+      `;
+      foot = '<button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-manual">保存日程</button>';
+    } else if (state.modal === "day-note") {
+      title = "随手记一条生活近况";
+      body = `
+        <div class="mp-field">
+          <label class="mp-field-label" for="mp-note-text">近况内容</label>
+          <textarea id="mp-note-text" class="mp-input" rows="3" maxlength="300" placeholder="例如：刚买了一杯冰美式，继续摸鱼"></textarea>
+        </div>
+      `;
+      foot = '<button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-note">保存近况</button>';
+    } else if (state.modal === "day-block") {
+      const b = state.modalData.block || {};
+      title = b.title || "日程详情";
+      body = `
+        <div class="mp-flush-list">
+          <div class="mp-flush-row"><strong>时段</strong><span class="mp-mono">${esc(shortTime(b.start))} – ${esc(shortTime(b.end))}</span></div>
+          <div class="mp-flush-row"><strong>类型</strong><span>${esc(flexLabel(b.flexibility, b.sleeping))}</span></div>
+          <div class="mp-flush-row"><strong>可商量改期</strong><span>${b.negotiable ? "是" : "否"}</span></div>
+          <div class="mp-flush-row"><strong>来源</strong><span>${b.manual ? "手动临时日程" : (String(b.id || "").startsWith("todo:") ? "日历约定同步" : "每日作息模板")}</span></div>
+        </div>
+      `;
+    } else if (state.modal === "day-week") {
+      wide = true;
+      title = "本周作息模板与动态流水";
+      const day = mods.day?.data || {};
+      const tpl = day.week_template || {};
+      const tplRows = (state.weekTab === "weekend" ? tpl.weekend : tpl.weekdays) || [];
+      const events = [...(day.events || [])].reverse().slice(0, 20);
+      body = `
+        <div class="mp-seg">
+          <button class="mp-seg-btn ${state.weekTab === "weekdays" ? "active" : ""}" data-week-tab="weekdays">工作日</button>
+          <button class="mp-seg-btn ${state.weekTab === "weekend" ? "active" : ""}" data-week-tab="weekend">周末假日</button>
+        </div>
+        <div class="mp-flush-list">
+          ${tplRows.map((b) => `<div class="mp-flush-row"><span class="mp-mono">${esc(b.start)}–${esc(b.end)}</span><strong>${esc(b.title)}</strong><span class="mp-tag">${esc(flexLabel(b.flexibility, b.sleeping))}</span></div>`).join("") || '<div class="mp-empty">无模板项</div>'}
+        </div>
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>近期状态流水</span><span class="mp-tag">${events.length}</span></div>
+          <div class="mp-flush-list">
+            ${events.map((e) => `<div class="mp-flush-row"><span class="mp-mono mp-muted">${esc(shortTime(e.at))}</span><span style="flex:1;">${esc(e.text)}</span></div>`).join("") || '<div class="mp-empty">暂无流水</div>'}
+          </div>
+        </div>
+      `;
+    } else if (state.modal === "cal-add") {
+      title = "新增待办 / 约定 / 关怀提醒";
+      const defaultDate = (state.selectedDate && state.selectedDate !== "__all__") ? state.selectedDate : (mods.calendar?.data?.today || "");
+      const conflict = state.modalData.conflict;
+      const conflictHtml = conflict
+        ? `<div class="mp-tag ${conflict.ok ? "mp-tag-open" : "mp-tag-locked"}" style="padding:6px 10px;">${conflict.ok ? "✅ 该时段空闲，无刚性日程冲突" : "⚠ " + esc(conflict.local_conflict || ("作息冲突：" + (conflict.day_conflicts || []).join("、") || conflict.day_availability))}</div>`
+        : "";
+      body = `
+        <div class="mp-form-row">
+          <div class="mp-field">
+            <label class="mp-field-label" for="mp-todo-type">类型</label>
+            <select id="mp-todo-type" class="mp-input">
+              <option value="self">self（麦麦本人日程）</option>
+              <option value="mutual">mutual（双方约定）</option>
+              <option value="other">other（帮人提醒）</option>
+              <option value="care_note">care_note（日常关心）</option>
+            </select>
+          </div>
+          <div class="mp-field">
+            <label class="mp-field-label" for="mp-todo-flex">刚度</label>
+            <select id="mp-todo-flex" class="mp-input">
+              <option value="soft">soft（柔性）</option>
+              <option value="locked">locked（刚性锁定）</option>
+              <option value="open">open（空闲）</option>
+            </select>
+          </div>
+        </div>
+        <div class="mp-field">
+          <label class="mp-field-label" for="mp-todo-text">待办内容</label>
+          <input id="mp-todo-text" class="mp-input" maxlength="300" placeholder="例如：晚上八点一起打游戏" />
+        </div>
+        <div class="mp-form-row">
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-start">开始时间</label><input id="mp-todo-start" class="mp-input" type="datetime-local" value="${esc(defaultDate ? defaultDate + "T20:00" : "")}" /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-end">结束时间（可选）</label><input id="mp-todo-end" class="mp-input" type="datetime-local" value="" /></div>
+        </div>
+        <div class="mp-form-row">
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-remind">提前提醒天数</label><input id="mp-todo-remind" class="mp-input" type="number" min="0" max="365" value="0" /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-target">关联对象账号（可选）</label><input id="mp-todo-target" class="mp-input" maxlength="64" placeholder="QQ 号或留空" /></div>
+        </div>
+        ${conflictHtml}
+      `;
+      foot = '<button class="mp-btn" data-check-conflict="1">检查档期冲突</button><button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="cal-add">保存待办</button>';
+    } else if (state.modal === "cal-holidays") {
+      wide = true;
+      title = "节假日调休同步与近期纪念日";
+      const cal = mods.calendar?.data || {};
+      const years = (cal.holiday_years || []).join("、") || "暂未同步";
+      body = `
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>年度调休缓存：${esc(years)}</span><button class="mp-btn mp-btn-sm mp-btn-primary" data-action="calendar_sync_holidays">立即同步调休表</button></div>
+        </div>
+        <div class="mp-flush-list">
+          ${(cal.upcoming_events || []).map((e) => `<div class="mp-flush-row"><strong>${esc(e.title)}</strong><span class="mp-mono mp-muted">${esc(e.date)}</span><span class="mp-tag">还有 ${e.days} 天</span></div>`).join("") || '<div class="mp-empty">未来 30 天暂无重要日期</div>'}
+        </div>
+      `;
+    } else if (state.modal === "ins-item") {
+      wide = true;
+      const item = state.modalData.item || {};
+      title = item.title || "见闻详情";
+      body = `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="mp-tag">${esc(item.source)}</span>
+          <span class="mp-tag mp-mono">${esc(shortTime(item.published_at))}</span>
+          ${(item.shared_targets || []).map((t) => `<span class="mp-tag mp-tag-open">已分享 ${esc(t)}</span>`).join("")}
+        </div>
+        ${item.insight ? `<div class="mp-subbox"><div class="mp-subbox-title"><span>AI 提炼见闻</span></div><div>${esc(item.insight)}</div></div>` : ""}
+        <div class="mp-subbox"><div class="mp-subbox-title"><span>原始摘要</span></div><div style="white-space:pre-wrap;">${esc(item.summary || "无")}</div></div>
+        ${item.url ? `<div class="mp-field"><label class="mp-field-label">原文链接（沙箱内仅复制查看）</label><input class="mp-input mp-mono" readonly value="${esc(item.url)}" /></div>` : ""}
+      `;
+    } else if (state.modal === "ins-health") {
+      title = "订阅源与路由健康状态";
+      const ins = mods.insights?.data || {};
+      body = `
+        <div class="mp-flush-list">
+          ${(ins.health || []).map((h) => `<div class="mp-flush-row"><span>${esc(h.source)}</span><span class="mp-tag ${h.ok ? "mp-tag-open" : "mp-tag-locked"}">${esc(h.label)}</span></div>`).join("") || '<div class="mp-empty">暂无拉取记录</div>'}
+        </div>
+      `;
+    } else if (state.modal === "circle-person") {
+      const p = state.modalData.person || null;
+      const isEdit = Boolean(p);
+      const isConfig = p && p.source === "config";
+      const tagOptions = (mods.circle?.data?.tags || []).map((t) => t.tag);
+      const selectedTags = new Set(p?.tags || []);
+      title = isEdit ? `${p.name}（${isConfig ? "配置管理·只读" : "运行态可编辑"}）` : "新增人物关系";
+      body = `
+        ${isConfig ? '<div class="mp-tag mp-pill-warn" style="padding:6px 10px;">该人物在插件配置页中定义，字段修改请前往「插件配置 → 群关系」；此处仅可重置动态好感度。</div>' : ""}
+        <div class="mp-form-row">
+          <div class="mp-field"><label class="mp-field-label" for="mp-p-plat">平台</label><input id="mp-p-plat" class="mp-input" value="${esc(p?.platform || "qq")}" ${isEdit ? "readonly" : ""} /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-p-uid">用户账号</label><input id="mp-p-uid" class="mp-input" value="${esc(p?.user_id || "")}" ${isEdit ? "readonly" : ""} placeholder="必填 QQ 号" /></div>
+        </div>
+        <div class="mp-field"><label class="mp-field-label" for="mp-p-name">称呼</label><input id="mp-p-name" class="mp-input" value="${esc(p?.name || "")}" ${isConfig ? "readonly" : ""} /></div>
+        <div class="mp-field">
+          <label class="mp-field-label">关系标签</label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${tagOptions.map((tag) => `<label class="mp-tag" style="cursor:pointer;"><input type="checkbox" name="mp-p-tag" value="${esc(tag)}" ${selectedTags.has(tag) ? "checked" : ""} ${isConfig ? "disabled" : ""} /> ${esc(tag)}</label>`).join("")}
+          </div>
+        </div>
+        <div class="mp-field"><label class="mp-field-label" for="mp-p-note">自定义备注</label><input id="mp-p-note" class="mp-input" value="${esc(p?.custom_note || "")}" ${isConfig ? "readonly" : ""} /></div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;">
+          <label class="mp-tag"><input id="mp-p-bot" type="checkbox" ${p?.is_bot ? "checked" : ""} ${isConfig ? "disabled" : ""} /> 是同行 Bot</label>
+          <label class="mp-tag"><input id="mp-p-master" type="checkbox" ${p?.persona_master ? "checked" : ""} ${isConfig ? "disabled" : ""} /> 麦麦主人</label>
+        </div>
+        <div class="mp-form-row">
+          <div class="mp-field"><label class="mp-field-label" for="mp-p-owner">Bot 归属人</label><input id="mp-p-owner" class="mp-input" value="${esc(p?.owner_name || "")}" ${isConfig ? "readonly" : ""} /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-p-role">Bot 定位</label><input id="mp-p-role" class="mp-input" value="${esc(p?.bot_role || "")}" ${isConfig ? "readonly" : ""} /></div>
+        </div>
+      `;
+      const btns = ['<button class="mp-btn" data-close-modal="1">关闭</button>'];
+      if (isEdit) {
+        btns.push(`<button class="mp-btn" data-action="circle_reset_affinity" data-action-args='${esc(JSON.stringify({ platform: p.platform, user_id: p.user_id }))}'>重置此人好感</button>`);
+      }
+      if (isEdit && !isConfig && p.source === "runtime") {
+        btns.push(`<button class="mp-btn mp-btn-danger" data-delete-person="${esc(p.platform)}:${esc(p.user_id)}">删除</button>`);
+      }
+      if (!isConfig) {
+        btns.push('<button class="mp-btn mp-btn-primary" data-submit-modal="circle-person">保存关系</button>');
+      }
+      foot = btns.join("");
+    } else if (state.modal === "circle-sets") {
+      wide = true;
+      title = "公共群集合与控频状态";
+      const circle = mods.circle?.data || {};
+      body = `
+        <div class="mp-flush-list">
+          ${(circle.group_sets || []).map((s) => `<div class="mp-flush-row"><strong>@set:${esc(s.name)}</strong><span class="mp-mono mp-muted">${esc((s.members || []).join(", ") || "空")}</span></div>`).join("") || '<div class="mp-empty">暂无公共群集合</div>'}
+        </div>
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>当前接管的会话控频</span><span class="mp-tag">${(circle.frequency_owned || []).length}</span></div>
+          <div class="mp-flush-list">
+            ${(circle.frequency_owned || []).map((f) => `<div class="mp-flush-row"><span class="mp-mono">${esc(f.stream_id)}</span><span>×${f.current.toFixed(2)}</span></div>`).join("") || '<div class="mp-empty">当前未接管额外会话频率</div>'}
+          </div>
+        </div>
+      `;
+    } else if (state.modal === "profile") {
+      wide = true;
+      title = "麦麦人设档案册与追问进度";
+      const prof = mods.profile?.data;
+      body = prof ? renderProfileContent(prof) : '<div class="mp-empty">麦设插件不可用</div>';
+    } else if (state.modal === "modules") {
+      title = "生态模块探测状态";
+      const labels = { day: "麦的一天 (mai-day)", calendar: "麦记 (mai-calendar)", insights: "麦麦见闻 (mai-insights)", circle: "群关系 (mai-circle)", profile: "麦设 (mai-profile)" };
+      body = `
+        <div class="mp-flush-list">
+          ${Object.entries(labels).map(([k, label]) => {
+            const m = mods[k] || {};
+            const st = !m.installed ? '<span class="mp-tag">未安装</span>' : (m.ok ? `<span class="mp-tag mp-tag-open">在线 · ${m.latency_ms}ms</span>` : `<span class="mp-tag mp-tag-locked">${esc(m.error || "异常")}</span>`);
+            return `<div class="mp-flush-row"><span>${esc(label)}</span>${st}</div>`;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="mp-modal-layer" data-backdrop-close="1">
+        <div class="mp-modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true">
+          <div class="mp-modal-head">
+            <h3 class="mp-modal-title">${esc(title)}</h3>
+            <button class="mp-btn mp-btn-sm" data-close-modal="1">✕</button>
+          </div>
+          <div class="mp-modal-body">${body}</div>
+          <div class="mp-modal-foot">${foot}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    if (!state.overview) return;
+    if (state.overview.enabled === false) {
+      app.innerHTML = '<div class="mp-card"><div class="mp-empty">麦麦生活台已在配置中停用。</div></div>';
+      return;
+    }
+    const active = activeModules();
+    const toastHtml = state.toast
+      ? `<div class="mp-toast ${state.toast.isError ? "error" : ""}">${esc(state.toast.text)}</div>`
+      : "";
+    app.innerHTML = `${renderHero(active)}${renderGrid(active)}${renderModal()}${toastHtml}`;
+  }
+
+  app.addEventListener("input", (event) => {
+    const target = event.target;
+    if (target.dataset.circleSearch) {
+      state.circleSearch = target.value;
+      render();
+      const input = app.querySelector("[data-circle-search]");
+      if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+    }
+  });
+
+  app.addEventListener("click", async (event) => {
+    const el = event.target.closest("[data-refresh],[data-open-modal],[data-close-modal],[data-backdrop-close],[data-submit-modal],[data-action],[data-select-date],[data-month-delta],[data-todo-filter],[data-todo-op],[data-ins-tab],[data-toggle-insights],[data-open-insight],[data-circle-tab],[data-open-person],[data-delete-person],[data-pick-block],[data-open-block],[data-week-tab],[data-check-conflict],[data-run-probe]");
+    if (!el) return;
+
+    if (el.dataset.backdropClose && event.target !== el) return;
+    if (el.dataset.closeModal || el.dataset.backdropClose) {
+      state.modal = null;
+      state.modalData = {};
+      render();
+      return;
+    }
+    if (el.dataset.refresh) {
+      await loadOverview();
+      return;
+    }
+    if (el.dataset.monthDelta) {
+      await switchMonth(Number(el.dataset.monthDelta));
+      return;
+    }
+    if (el.dataset.selectDate) {
+      state.selectedDate = state.selectedDate === el.dataset.selectDate ? "__all__" : el.dataset.selectDate;
+      render();
+      return;
+    }
+    if (el.dataset.todoFilter) {
+      state.todoFilter = el.dataset.todoFilter;
+      render();
+      return;
+    }
+    if (el.dataset.insTab) {
+      state.insightsTab = el.dataset.insTab;
+      render();
+      return;
+    }
+    if (el.dataset.toggleInsights) {
+      state.insightsExpanded = !state.insightsExpanded;
+      render();
+      return;
+    }
+    if (el.dataset.circleTab) {
+      state.circleTab = el.dataset.circleTab;
+      render();
+      return;
+    }
+    if (el.dataset.weekTab) {
+      state.weekTab = el.dataset.weekTab;
+      render();
+      return;
+    }
+    if (el.dataset.pickBlock) {
+      state.highlightBlockId = el.dataset.pickBlock;
+      render();
+      return;
+    }
+    if (el.dataset.openBlock) {
+      const blocks = state.overview?.modules?.day?.data?.effective_blocks || [];
+      const block = blocks.find((b) => b.id === el.dataset.openBlock);
+      if (block) {
+        state.modal = "day-block";
+        state.modalData = { block };
+        render();
+      }
+      return;
+    }
+    if (el.dataset.openInsight) {
+      const items = state.overview?.modules?.insights?.data?.items || [];
+      const item = items.find((i) => i.id === el.dataset.openInsight);
+      if (item) {
+        state.modal = "ins-item";
+        state.modalData = { item };
+        render();
+      }
+      return;
+    }
+    if (el.dataset.openPerson) {
+      const [plat, uid] = el.dataset.openPerson.split(":");
+      const people = state.overview?.modules?.circle?.data?.people || [];
+      const person = people.find((p) => p.platform === plat && p.user_id === uid);
+      if (person) {
+        state.modal = "circle-person";
+        state.modalData = { person };
+        render();
+      }
+      return;
+    }
+    if (el.dataset.openModal) {
+      state.modal = el.dataset.openModal === "circle-new" ? "circle-person" : el.dataset.openModal;
+      state.modalData = {};
+      render();
+      return;
+    }
+    if (el.dataset.todoOp) {
+      await runAction("calendar_update_todo", { op: el.dataset.todoOp, todo_id: el.dataset.todoId }, "待办已更新");
+      return;
+    }
+    if (el.dataset.deletePerson) {
+      const [platform, user_id] = el.dataset.deletePerson.split(":");
+      const res = await runAction("circle_delete_person", { platform, user_id }, "关系已删除");
+      if (res) {
+        state.modal = null;
+        render();
+      }
+      return;
+    }
+    if (el.dataset.action) {
+      const args = el.dataset.actionArgs ? JSON.parse(el.dataset.actionArgs) : {};
+      await runAction(el.dataset.action, args, "操作已执行");
+      return;
+    }
+    if (el.dataset.checkConflict) {
+      const startVal = (document.getElementById("mp-todo-start")?.value || "").replace("T", " ");
+      const endVal = (document.getElementById("mp-todo-end")?.value || "").replace("T", " ");
+      if (!startVal) {
+        showToast("请先选择开始时间", true);
+        return;
+      }
+      try {
+        const res = await enqueue(() => window.maibot.query("check_conflict", { start: startVal, end: endVal }));
+        state.modalData.conflict = res;
+        render();
+      } catch (err) {
+        showToast(err.message || "档期检查失败", true);
+      }
+      return;
+    }
+    if (el.dataset.runProbe) {
+      const topic = (document.getElementById("mp-probe-input")?.value || "").trim();
+      if (!topic) {
+        showToast("请输入试查话题", true);
+        return;
+      }
+      try {
+        const res = await enqueue(() => window.maibot.query("profile_probe", { topic }));
+        state.modalData.probeTopic = topic;
+        state.modalData.probeResult = res.probe;
+        render();
+      } catch (err) {
+        showToast(err.message || "试查失败", true);
+      }
+      return;
+    }
+    if (el.dataset.submitModal) {
+      const mode = el.dataset.submitModal;
+      let ok = null;
+      if (mode === "day-wake") {
+        const minutes = Number(document.getElementById("mp-wake-min")?.value || 15);
+        ok = await runAction("day_wake", { minutes }, "临时唤醒已生效");
+      } else if (mode === "day-manual") {
+        const title = (document.getElementById("mp-man-title")?.value || "").trim();
+        const start = document.getElementById("mp-man-start")?.value || "";
+        const end = document.getElementById("mp-man-end")?.value || "";
+        const flexibility = document.getElementById("mp-man-flex")?.value || "locked";
+        ok = await runAction("day_add_manual", { title, start, end, flexibility }, "临时日程已保存");
+      } else if (mode === "day-note") {
+        const text = (document.getElementById("mp-note-text")?.value || "").trim();
+        ok = await runAction("day_add_note", { text }, "近况已记录");
+      } else if (mode === "cal-add") {
+        const owner_type = document.getElementById("mp-todo-type")?.value || "self";
+        const flexibility = document.getElementById("mp-todo-flex")?.value || "soft";
+        const text = (document.getElementById("mp-todo-text")?.value || "").trim();
+        const start = (document.getElementById("mp-todo-start")?.value || "").replace("T", " ");
+        const end = (document.getElementById("mp-todo-end")?.value || "").replace("T", " ");
+        const remind_days = Number(document.getElementById("mp-todo-remind")?.value || 0);
+        const target_user_id = (document.getElementById("mp-todo-target")?.value || "").trim();
+        ok = await runAction(
+          "calendar_add_todo",
+          { owner_type, flexibility, text, start, end, remind_days, target_user_id },
+          "待办已保存"
+        );
+      } else if (mode === "circle-person") {
+        const platform = (document.getElementById("mp-p-plat")?.value || "qq").trim();
+        const user_id = (document.getElementById("mp-p-uid")?.value || "").trim();
+        const name = (document.getElementById("mp-p-name")?.value || "").trim();
+        const custom_note = (document.getElementById("mp-p-note")?.value || "").trim();
+        const tags = Array.from(document.querySelectorAll('input[name="mp-p-tag"]:checked')).map((c) => c.value);
+        const is_bot = Boolean(document.getElementById("mp-p-bot")?.checked);
+        const persona_master = Boolean(document.getElementById("mp-p-master")?.checked);
+        const owner_name = (document.getElementById("mp-p-owner")?.value || "").trim();
+        const bot_role = (document.getElementById("mp-p-role")?.value || "").trim();
+        ok = await runAction(
+          "circle_upsert_person",
+          { platform, user_id, name, tags, custom_note, is_bot, persona_master, owner_name, bot_role },
+          "人物关系已保存"
+        );
+      }
+      if (ok) {
+        state.modal = null;
+        state.modalData = {};
+        render();
+      }
+    }
+  });
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.modal) {
+      state.modal = null;
+      state.modalData = {};
+      render();
+    }
+  });
+
+  document.body.classList.add("maibot-page");
+  void (async () => {
+    await window.maibot.ready;
+    await loadOverview();
+  })();
+})();
+</script>

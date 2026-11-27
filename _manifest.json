@@ -1,0 +1,47 @@
+{
+  "manifest_version": 2,
+  "id": "zeyr.mai-panel",
+  "version": "0.1.0",
+  "name": "麦麦生活台（生态全景面板）",
+  "description": "面向麦麦插件生态的一体化 WebUI 全景看板：自动发现已安装的麦的一天、麦记、麦麦见闻、群关系与麦设，提供自适应融入式大屏展示、跨插件状态联动与浮层编辑操作。",
+  "author": {
+    "name": "zeyr",
+    "url": "https://github.com/ZeyrMe"
+  },
+  "license": "MIT",
+  "urls": {
+    "repository": "https://github.com/ZeyrMe/mai-panel",
+    "homepage": "https://github.com/ZeyrMe/mai-panel",
+    "documentation": "https://github.com/ZeyrMe/mai-panel/blob/main/README.md",
+    "issues": "https://github.com/ZeyrMe/mai-panel/issues"
+  },
+  "host_application": {
+    "min_version": "1.4.8",
+    "max_version": "1.4.99"
+  },
+  "sdk": {
+    "min_version": "2.23.0",
+    "max_version": "2.23.99"
+  },
+  "dependencies": [],
+  "capabilities": [
+    "api.get",
+    "api.call"
+  ],
+  "i18n": {
+    "default_locale": "zh-CN",
+    "supported_locales": [
+      "zh-CN"
+    ]
+  },
+  "changelog": "CHANGELOG.md",
+  "plugin_type": "other",
+  "display": {
+    "icon": {
+      "type": "local",
+      "value": "assets/icon.svg",
+      "fallback": "layout-dashboard",
+      "background": "#18181B"
+    }
+  }
+}

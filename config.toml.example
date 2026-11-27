@@ -1,0 +1,8 @@
+# Generated from config_models.py; instance config.toml stays local.
+enabled = true
+module_timeout_seconds = 2.5
+insights_limit = 30
+todos_limit = 80
+
+[plugin]
+config_version = "0.1.0"
