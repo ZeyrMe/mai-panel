@@ -1,0 +1,105 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+from test_panel import FakeAPI, envelope
+
+
+async def test_host_names_cache_manual_priority_and_group_scope_matrix(plugin_class):
+    p = plugin_class()
+    p.set_plugin_config({"plugin": {"config_version": "0.1.0"}})
+    scope = {"mode": "all", "groups": [], "users": [], "exclude": []}
+    datasets = {
+        "circle": {
+            "enabled": True,
+            "scope_summary": scope,
+            "people": [
+                {"platform": "qq", "user_id": "101", "name": "手动称呼"},
+                {"platform": "qq", "user_id": "102", "name": "102"},
+            ],
+            "group_sets": [{"name": "熟人群", "members": ["group:201"]}],
+        },
+        "calendar": {
+            "enabled": True,
+            "scope_summary": {**scope, "mode": "whitelist", "groups": ["@set:熟人群"]},
+            "todos": [{"target_user_id": "102"}],
+        },
+        "insights": {
+            "enabled": True,
+            "scope_summary": scope,
+            "observe_groups": [{"group": "group:202"}],
+            "targets": [{"chat": "group:201"}],
+        },
+        "profile": {
+            "enabled": True,
+            "scope_summary": {**scope, "exclude": ["group:201"]},
+            "clarity": [{"user_id": "102"}],
+        },
+        "day": {"enabled": True, "scope_summary": scope},
+    }
+    api = FakeAPI(
+        {
+            f"zeyr.mai-{name}.panel_snapshot": lambda data=data, **kw: envelope(data)
+            for name, data in datasets.items()
+        }
+    )
+    person = SimpleNamespace(
+        get_id=AsyncMock(return_value={"success": True, "person_id": "internal"}),
+        get_value=AsyncMock(return_value={"success": True, "value": "宿主昵称"}),
+    )
+    chat = SimpleNamespace(
+        get_group_streams=AsyncMock(
+            return_value={
+                "success": True,
+                "streams": [
+                    {"group_id": "201", "group_name": "真实群名"},
+                    {"group_id": "202", "group_name": "观察会话"},
+                ],
+            }
+        )
+    )
+    p._set_context(SimpleNamespace(api=api, person=person, chat=chat))
+    data = await p.webui_overview()
+    assert data["links"]["person_labels"] == {"qq:101": "手动称呼", "qq:102": "宿主昵称"}
+    assert data["modules"]["circle"]["data"]["people"][1]["display_name"] == "宿主昵称"
+    groups = {row["group_id"]: row for row in data["links"]["group_roles"]}
+    assert groups["201"]["name"] == "真实群名"
+    assert groups["201"]["modules"]["calendar"] == "生活生效"
+    assert groups["201"]["modules"]["profile"] == "排除"
+    assert groups["202"]["modules"]["calendar"] == "排除"
+    assert groups["202"]["modules"]["insights"] == "仅静音采集"
+    await p.webui_overview()
+    person.get_id.assert_awaited_once()
+    chat.get_group_streams.assert_awaited_once()
+
+
+async def test_directory_failure_keeps_ids_and_never_labels_unknown_scope_active(plugin_class):
+    p = plugin_class()
+    p.set_plugin_config({"plugin": {"config_version": "0.1.0"}})
+    p._set_context(
+        SimpleNamespace(
+            api=FakeAPI(
+                {
+                    "zeyr.mai-circle.panel_snapshot": lambda **kw: envelope(
+                        {
+                            "people": [{"user_id": "101"}],
+                            "group_sets": [{"name": "test", "members": ["group:201"]}],
+                            "scope_summary": {"mode": "whitelist", "groups": ["@set:missing"]},
+                        }
+                    )
+                }
+            )
+        )
+    )
+    data = await p.webui_overview()
+    assert data["modules"]["circle"]["data"]["people"][0]["display_name"] == "101"
+    assert data["links"]["group_roles"][0]["modules"]["circle"] == "引用待解析"
+
+
+async def test_story_actions_forward_typed_payloads(plugin_class):
+    p = plugin_class()
+    p.set_plugin_config({"plugin": {"config_version": "0.1.0"}})
+    api = FakeAPI({"zeyr.mai-day.panel_action": lambda action, payload: envelope(payload)})
+    p._set_context(SimpleNamespace(api=api))
+    assert (await p.webui_day_save_story("block", "经过"))["data"]["summary"] == "经过"
+    assert (await p.webui_day_generate_story("block"))["ok"]
+    assert api.calls[-1][1] == {"action": "generate_story", "payload": {"block_id": "block"}}

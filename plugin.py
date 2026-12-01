@@ -9,6 +9,7 @@ from typing import Any
 from maibot_sdk import API, MaiBotPlugin
 
 from .config_models import Config
+from .directory import DirectoryMixin
 
 MODULES = {
     "day": "zeyr.mai-day",
@@ -33,7 +34,7 @@ def unwrap_api_envelope(payload: Any) -> tuple[bool, Any, str]:
     return True, current.get("data"), ""
 
 
-class Plugin(MaiBotPlugin):
+class Plugin(DirectoryMixin, MaiBotPlugin):
     """Aggregate panel snapshots and forward typed actions to installed sibling plugins."""
 
     config_model = Config
@@ -104,6 +105,8 @@ class Plugin(MaiBotPlugin):
         plugin_id = MODULES[module]
         full_name = f"{plugin_id}.panel_action"
         timeout_sec = max(self.config.module_timeout_seconds, 6.0 if action == "sync_holidays" else 3.0)
+        if action == "generate_story":
+            timeout_sec = 150.0
         async with asyncio.timeout(timeout_sec):
             if not await self.ctx.api.get(full_name, version="1"):
                 raise ValueError(f"未安装或未启用 {plugin_id}")
@@ -181,11 +184,13 @@ class Plugin(MaiBotPlugin):
             self._probe_module("profile", "panel_snapshot"),
         )
         modules = {item["module"]: item for item in results}
+        links = self._enrich_overview(modules)
+        await self.enrich_directory(modules, links)
         return {
             "enabled": True,
             "generated_at": time.time(),
             "modules": modules,
-            "links": self._enrich_overview(modules),
+            "links": links,
         }
 
     @API("webui_calendar_month", public=False, version="1")
@@ -245,6 +250,14 @@ class Plugin(MaiBotPlugin):
     @API("webui_day_add_note", public=False, version="1")
     async def webui_day_add_note(self, text: str, **kwargs: Any) -> dict[str, Any]:
         return await self._forward_action("day", "add_note", {"text": text})
+
+    @API("webui_day_save_story", public=False, version="1")
+    async def webui_day_save_story(self, block_id: str, summary: str, **kwargs: Any) -> dict[str, Any]:
+        return await self._forward_action("day", "save_story", {"block_id": block_id, "summary": summary})
+
+    @API("webui_day_generate_story", public=False, version="1")
+    async def webui_day_generate_story(self, block_id: str, **kwargs: Any) -> dict[str, Any]:
+        return await self._forward_action("day", "generate_story", {"block_id": block_id})
 
     @API("webui_calendar_add_todo", public=False, version="1")
     async def webui_calendar_add_todo(

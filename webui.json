@@ -9,7 +9,7 @@
     {
       "id": "overview",
       "title": "麦麦生活台",
-      "description": "聚合麦的一天、麦记、麦麦见闻、群关系与麦设的自适应全景看板",
+      "description": "",
       "icon": "chart",
       "mode": "custom",
       "entry": "webui/panel.html",
@@ -324,6 +324,33 @@
           "version": "1",
           "parameters": {},
           "confirmation": "确认重置所有会话的保密设定追问进度与已公开记录？"
+        },
+        "day_save_story": {
+          "api": "webui_day_save_story",
+          "version": "1",
+          "parameters": {
+            "block_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 160
+            },
+            "summary": {
+              "type": "string",
+              "required": true,
+              "max_length": 80
+            }
+          }
+        },
+        "day_generate_story": {
+          "api": "webui_day_generate_story",
+          "version": "1",
+          "parameters": {
+            "block_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 160
+            }
+          }
         }
       }
     }

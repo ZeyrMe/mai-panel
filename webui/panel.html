@@ -38,11 +38,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px 14px;
-    padding: 12px 16px;
+    padding: 8px 0;
     margin-bottom: 14px;
-    background: var(--mp-surface);
-    border: 1px solid var(--mp-border);
-    border-radius: var(--mp-radius);
+    background: transparent;
+    border: 0;
   }
 
   .mp-hero-pills {
@@ -437,11 +436,11 @@
 
   .mp-cal-cell {
     position: relative;
-    border: 1px solid var(--mp-border);
-    border-radius: 8px;
+    border: 0;
+    border-radius: 12px;
     padding: 4px 3px 5px;
-    min-height: 46px;
-    background: var(--mp-surface);
+    min-height: 64px;
+    background: transparent;
     color: var(--mp-fg);
     cursor: pointer;
     display: flex;
@@ -449,7 +448,7 @@
     align-items: center;
     justify-content: space-between;
     font-family: inherit;
-    transition: border-color 0.12s ease;
+    transition: background 0.12s ease;
   }
 
   .mp-cal-cell.empty {
@@ -458,34 +457,33 @@
     cursor: default;
   }
 
-  .mp-cal-cell.weekend {
+  .mp-cal-cell:hover, .mp-cal-cell.selected {
     background: var(--mp-soft);
   }
 
-  .mp-cal-cell.today {
-    border-color: var(--mp-primary);
+  .mp-cal-cell:focus-visible, .mp-cal-cell.selected {
+    outline: 2px solid var(--mp-primary);
+    outline-offset: -2px;
   }
 
-  .mp-cal-cell.selected {
+  .mp-cal-cell.today .mp-cal-num {
     background: var(--mp-primary);
     color: var(--mp-primary-fg);
-    border-color: var(--mp-primary);
-  }
-
-  .mp-cal-cell.selected .mp-cal-sub,
-  .mp-cal-cell.selected .mp-cal-badge {
-    color: var(--mp-primary-fg);
-    opacity: 0.9;
   }
 
   .mp-cal-num {
-    font-size: 12px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 13px;
     font-weight: 600;
     line-height: 1.1;
   }
 
   .mp-cal-sub {
-    font-size: 9.5px;
+    font-size: 11px;
     color: var(--mp-muted);
     max-width: 100%;
     overflow: hidden;
@@ -773,6 +771,7 @@
     selectedMonth: "",
     selectedDate: "",
     todoFilter: "all",
+    todoWindow: "day",
     insightsTab: "pool",
     insightsExpanded: false,
     circleTab: "group",
@@ -925,6 +924,7 @@
       if (state.overview?.modules?.calendar) {
         state.overview.modules.calendar.data = calData;
       }
+      if (!state.selectedDate.startsWith(nextMonth)) state.selectedDate = nextMonth + "-01";
       render();
     } catch (err) {
       showToast(err.message || "切换月份失败", true);
@@ -960,7 +960,7 @@
       const workLabel = ctx.is_workday ? "工作日" : "休息日";
       const workCls = ctx.is_workday ? "" : "mp-pill-good";
       pills.push(
-        `<span class="mp-pill ${workCls}">${esc(cal.today)} · ${esc(ctx.lunar || "")}${ctx.solar_term ? " · " + esc(ctx.solar_term) : ""} · ${workLabel}</span>`
+        `<span class="mp-pill ${workCls}">${esc(cal.today)} · ${esc(ctx.lunar_month_day || ctx.lunar || "")}${ctx.solar_term ? " · " + esc(ctx.solar_term) : ""} · ${workLabel}</span>`
       );
       const nextEv = (cal.upcoming_events || [])[0];
       if (nextEv) {
@@ -983,19 +983,7 @@
     }
 
     const actions = [];
-    if (day && day.ready && day.enabled !== false) {
-      actions.push(`<button class="mp-btn" data-open-modal="day-wake">临时唤醒</button>`);
-    }
-    if (cal && cal.ready) {
-      actions.push(`<button class="mp-btn mp-btn-primary" data-open-modal="cal-add">+ 记待办</button>`);
-    }
-    if (ins && ins.ready) {
-      const collecting = Boolean(ins.jobs?.collect_now);
-      actions.push(
-        `<button class="mp-btn" data-action="insights_collect" ${collecting ? "disabled" : ""}>` +
-        `${collecting ? "采集中..." : "采集见闻"}</button>`
-      );
-    }
+    actions.push(`<button class="mp-btn mp-btn-sm" data-open-modal="group-roles">群角色</button>`);
     actions.push(`<button class="mp-btn" data-open-modal="modules">模块 (${active.length})</button>`);
     actions.push(`<button class="mp-btn" data-refresh="1" ${state.busy ? "disabled" : ""}>↻ 刷新</button>`);
 
@@ -1056,6 +1044,7 @@
             <span style="display:inline-flex;gap:4px">${srcBadge}<span class="mp-tag ${tagCls}">${esc(label)}</span></span>
           </div>
           <div class="mp-block-title">${esc(b.title)}</div>
+          <div class="mp-muted" style="font-size:12px;line-height:1.6;margin-top:4px;">${esc(((isPast || isActive) && day.block_stories?.[b.id]?.summary) || b.intent || "")}</div>
         </button>
       `;
     }).join("");
@@ -1148,7 +1137,7 @@
       const badge = d.is_weekend && d.is_workday
         ? '<span class="mp-cal-badge work">班</span>'
         : (!d.is_weekend && !d.is_workday ? '<span class="mp-cal-badge off">休</span>' : "");
-      const subText = ev ? ev.title : (d.solar_term || d.lunar.replace(/^农历/, ""));
+      const subText = ev ? ev.title : (d.solar_term || d.lunar_short || "");
       const dots = [];
       if (ev && (ev.kind === "birthday" || ev.kind === "anniversary")) {
         dots.push('<span class="mp-cal-dot" style="background:var(--mp-locked)"></span>');
@@ -1168,8 +1157,8 @@
 
     const filteredTodos = todos.filter((t) => {
       if (state.todoFilter !== "all" && t.owner_type !== state.todoFilter) return false;
-      if (state.selectedDate && state.selectedDate !== "__all__" && t.start) {
-        return t.start.slice(0, 10) === state.selectedDate || t.status === "open";
+      if (state.todoWindow === "day" && state.selectedDate) {
+        return Boolean(t.start && t.start.slice(0, 10) === state.selectedDate);
       }
       return true;
     }).sort((a, b) => {
@@ -1211,6 +1200,7 @@
       `;
     }).join("");
 
+    const selectedDay = days.find((d) => d.date === state.selectedDate);
     const monthGridHtml = `
       <div style="display:flex;flex-direction:column;gap:8px;">
         <div class="mp-cal-bar">
@@ -1229,6 +1219,10 @@
           <div class="mp-cal-dow">四</div><div class="mp-cal-dow">五</div><div class="mp-cal-dow">六</div><div class="mp-cal-dow">日</div>
           ${cells.join("")}
         </div>
+        <div class="mp-subbox" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>${selectedDay ? `${esc(selectedDay.date.slice(5).replace("-", "月"))}日 · 农历${esc(selectedDay.lunar_month_day || "")} · ${selectedDay.is_workday ? "工作日" : "休息日"}` : "请选择日期"}</span>
+          <button class="mp-btn mp-btn-sm" data-open-modal="cal-add">+ 记一条</button>
+        </div>
       </div>
     `;
 
@@ -1241,6 +1235,7 @@
       <div style="display:flex;flex-direction:column;gap:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <div class="mp-seg">${filters}</div>
+          <div class="mp-seg"><button class="mp-seg-btn ${state.todoWindow === "day" ? "active" : ""}" data-todo-window="day">当天</button><button class="mp-seg-btn ${state.todoWindow === "all" ? "active" : ""}" data-todo-window="all">全部日期</button></div>
           <button class="mp-btn mp-btn-sm" data-action="calendar_cleanup">清理已结束</button>
         </div>
         <div class="mp-flush-list">${todoRows || '<div class="mp-empty">暂无符合条件的待办</div>'}</div>
@@ -1363,7 +1358,7 @@
       if (state.circleTab === "bots" && !p.is_bot) return false;
       if (!q) return true;
       return (
-        String(p.name || "").toLowerCase().includes(q) ||
+        String(p.display_name || p.name || "").toLowerCase().includes(q) ||
         String(p.user_id || "").toLowerCase().includes(q) ||
         String(p.custom_note || "").toLowerCase().includes(q) ||
         (p.tags || []).some((t) => t.toLowerCase().includes(q))
@@ -1385,14 +1380,14 @@
       const sleepTag = links.day_sleeping && Object.keys(links.sleep_streams || {}).length > 0
         ? '<span title="当前夜间睡眠静默生效中">🌙</span>'
         : "";
-      const initial = String(p.name || p.user_id || "?").slice(0, 1);
+      const initial = String(p.display_name || p.name || p.user_id || "?").slice(0, 1);
       return `
         <div class="mp-person-row" data-open-person="${esc(p.platform)}:${esc(p.user_id)}">
           <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
             <span class="mp-avatar">${esc(initial)}</span>
             <div style="min-width:0;flex:1;">
               <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                <strong style="font-size:12.5px;">${esc(p.name)}</strong>
+                <strong style="font-size:12.5px;">${esc(p.display_name || p.name || p.user_id)}</strong>
                 <span class="mp-mono mp-muted" style="font-size:11px;">${esc(p.user_id)}</span>
                 ${badges}
               </div>
@@ -1494,7 +1489,7 @@
     const clarityRows = (prof.clarity || []).map((c) => `
       <div class="mp-flush-row">
         <div style="min-width:0;flex:1;">
-          <div><strong>${esc(c.key)}</strong> <span class="mp-muted mp-mono" style="font-size:11px;">${esc(c.user_id)}</span></div>
+          <div><strong>${esc(c.key)}</strong> <span>${esc(state.overview.links?.person_labels?.[`${c.platform || "qq"}:${c.user_id}`] || c.user_id)}</span> <span class="mp-muted mp-mono" style="font-size:11px;">${esc(c.user_id)}</span></div>
           <div style="height:6px;background:var(--mp-soft);border-radius:4px;margin-top:5px;overflow:hidden;">
             <div style="height:100%;width:${c.percent}%;background:var(--mp-primary);"></div>
           </div>
@@ -1657,6 +1652,7 @@
       foot = '<button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-note">保存近况</button>';
     } else if (state.modal === "day-block") {
       const b = state.modalData.block || {};
+      const story = mods.day?.data?.block_stories?.[b.id] || {};
       title = b.title || "日程详情";
       body = `
         <div class="mp-flush-list">
@@ -1664,8 +1660,19 @@
           <div class="mp-flush-row"><strong>类型</strong><span>${esc(flexLabel(b.flexibility, b.sleeping))}</span></div>
           <div class="mp-flush-row"><strong>可商量改期</strong><span>${b.negotiable ? "是" : "否"}</span></div>
           <div class="mp-flush-row"><strong>来源</strong><span>${b.manual ? "手动临时日程" : (String(b.id || "").startsWith("todo:") ? "日历约定同步" : "每日作息模板")}</span></div>
+          <div class="mp-flush-row"><strong>今日意图</strong><span>${esc(b.intent || "尚未填写")}</span></div>
         </div>
+        <div class="mp-field"><label class="mp-field-label" for="mp-story-text">阶段故事${story.locked_by_user ? " · 已由你锁定" : ""}</label><textarea id="mp-story-text" class="mp-input" maxlength="80" rows="3" placeholder="这段时间经历了什么（最多80字）">${esc(story.summary || "")}</textarea></div>
       `;
+      const started = b.start <= mods.day?.data?.now && !b.sleeping;
+      const ended = b.end <= mods.day?.data?.now && !b.sleeping;
+      foot = `<button class="mp-btn" data-close-modal="1">关闭</button><button class="mp-btn" data-submit-modal="day-story-generate" ${!ended || story.locked_by_user ? "disabled" : ""}>AI 补写这一段</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-story-save" ${!started ? "disabled" : ""}>保存并锁定</button>`;
+    } else if (state.modal === "group-roles") {
+      title = "群角色与生效范围";
+      wide = true;
+      const rows = state.overview.links?.group_roles || [];
+      const columns = {day: "生活", calendar: "日历", insights: "见闻", circle: "关系", profile: "人设"};
+      body = `<p class="mp-muted">输入来源与模块生效分别列出；按成员条件表示需结合发言人判断。</p><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;text-align:left"><thead><tr><th>群</th><th>输入</th>${Object.values(columns).map((name) => `<th>${name}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr><td style="padding:12px 8px"><strong>${esc(row.name)}</strong><div class="mp-muted mp-mono">${esc(row.platform)} · ${esc(row.group_id)}</div></td><td>${esc(row.input)}</td>${Object.keys(columns).map((key) => `<td style="padding:8px">${esc(row.modules[key] || "未知")}</td>`).join("")}</tr>`).join("")}</tbody></table>${rows.length ? "" : '<div class="mp-empty">尚无群会话或群配置</div>'}</div>`;
     } else if (state.modal === "day-week") {
       wide = true;
       title = "本周作息模板与动态流水";
@@ -1693,7 +1700,7 @@
       const defaultDate = (state.selectedDate && state.selectedDate !== "__all__") ? state.selectedDate : (mods.calendar?.data?.today || "");
       const conflict = state.modalData.conflict;
       const conflictHtml = conflict
-        ? `<div class="mp-tag ${conflict.ok ? "mp-tag-open" : "mp-tag-locked"}" style="padding:6px 10px;">${conflict.ok ? "✅ 该时段空闲，无刚性日程冲突" : "⚠ " + esc(conflict.local_conflict || ("作息冲突：" + (conflict.day_conflicts || []).join("、") || conflict.day_availability))}</div>`
+        ? `<div class="mp-tag ${conflict.ok ? "mp-tag-open" : "mp-tag-locked"}" style="padding:6px 10px;white-space:normal;">${conflict.ok ? esc(({free: "该时段空闲", negotiable: "原安排可商量", likely_busy: "按规律可能有安排", likely_free: "按规律可能空闲", uncertain: "远期情况尚不确定"})[conflict.day_availability] || "暂未发现刚性冲突") + (conflict.basis ? " · " + esc(conflict.basis) : "") : "⚠ " + esc(conflict.local_conflict || ("作息冲突：" + (conflict.day_conflicts || []).join("、") || conflict.day_availability))}</div>`
         : "";
       body = `
         <div class="mp-form-row">
@@ -1771,7 +1778,7 @@
       const isConfig = p && p.source === "config";
       const tagOptions = (mods.circle?.data?.tags || []).map((t) => t.tag);
       const selectedTags = new Set(p?.tags || []);
-      title = isEdit ? `${p.name}（${isConfig ? "配置管理·只读" : "运行态可编辑"}）` : "新增人物关系";
+      title = isEdit ? `${p.display_name || p.name || p.user_id}（${isConfig ? "配置管理·只读" : "运行态可编辑"}）` : "新增人物关系";
       body = `
         ${isConfig ? '<div class="mp-tag mp-pill-warn" style="padding:6px 10px;">该人物在插件配置页中定义，字段修改请前往「插件配置 → 群关系」；此处仅可重置动态好感度。</div>' : ""}
         <div class="mp-form-row">
@@ -1881,7 +1888,7 @@
   });
 
   app.addEventListener("click", async (event) => {
-    const el = event.target.closest("[data-refresh],[data-open-modal],[data-close-modal],[data-backdrop-close],[data-submit-modal],[data-action],[data-select-date],[data-month-delta],[data-todo-filter],[data-todo-op],[data-ins-tab],[data-toggle-insights],[data-open-insight],[data-circle-tab],[data-open-person],[data-delete-person],[data-pick-block],[data-open-block],[data-week-tab],[data-check-conflict],[data-run-probe]");
+    const el = event.target.closest("[data-refresh],[data-open-modal],[data-close-modal],[data-backdrop-close],[data-submit-modal],[data-action],[data-select-date],[data-month-delta],[data-todo-filter],[data-todo-window],[data-todo-op],[data-ins-tab],[data-toggle-insights],[data-open-insight],[data-circle-tab],[data-open-person],[data-delete-person],[data-pick-block],[data-open-block],[data-week-tab],[data-check-conflict],[data-run-probe]");
     if (!el) return;
 
     if (el.dataset.backdropClose && event.target !== el) return;
@@ -1900,12 +1907,18 @@
       return;
     }
     if (el.dataset.selectDate) {
-      state.selectedDate = state.selectedDate === el.dataset.selectDate ? "__all__" : el.dataset.selectDate;
+      state.selectedDate = el.dataset.selectDate;
+      state.todoWindow = "day";
       render();
       return;
     }
     if (el.dataset.todoFilter) {
       state.todoFilter = el.dataset.todoFilter;
+      render();
+      return;
+    }
+    if (el.dataset.todoWindow) {
+      state.todoWindow = el.dataset.todoWindow;
       render();
       return;
     }
@@ -2024,7 +2037,12 @@
     if (el.dataset.submitModal) {
       const mode = el.dataset.submitModal;
       let ok = null;
-      if (mode === "day-wake") {
+      if (mode === "day-story-save") {
+        const summary = (document.getElementById("mp-story-text")?.value || "").trim();
+        ok = await runAction("day_save_story", {block_id: state.modalData.block.id, summary}, "故事已保存并锁定");
+      } else if (mode === "day-story-generate") {
+        ok = await runAction("day_generate_story", {block_id: state.modalData.block.id}, "阶段故事已补写");
+      } else if (mode === "day-wake") {
         const minutes = Number(document.getElementById("mp-wake-min")?.value || 15);
         ok = await runAction("day_wake", { minutes }, "临时唤醒已生效");
       } else if (mode === "day-manual") {

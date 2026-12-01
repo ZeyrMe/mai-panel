@@ -1,0 +1,201 @@
+"""Host identity lookup and group scope projection for the authenticated panel."""
+
+import asyncio
+import time
+
+
+def anchor(value, kind="group"):
+    parts = str(value).split(":")
+    if len(parts) == 1:
+        return "qq", kind, parts[0]
+    if len(parts) == 2:
+        return "qq", parts[0], parts[1]
+    return tuple(parts[:3])
+
+
+class DirectoryMixin:
+    async def host_lookup(self, key, callback):
+        if not hasattr(self, "directory_cache"):
+            self.directory_cache = {}
+        cached = self.directory_cache.get(key)
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        value = None
+        try:
+            async with asyncio.timeout(self.config.module_timeout_seconds):
+                value = await callback()
+        except Exception:
+            pass
+        if len(self.directory_cache) >= 512:
+            self.directory_cache.pop(next(iter(self.directory_cache)))
+        self.directory_cache[key] = (time.monotonic() + (300 if value else 30), value)
+        return value
+
+    async def person_label(self, platform, user_id):
+        async def lookup():
+            response = await self.ctx.person.get_id(platform, user_id)
+            if not response.get("success") or not response.get("person_id"):
+                return None
+            for field in ("person_name", "nickname"):
+                result = await self.ctx.person.get_value(response["person_id"], field)
+                if result.get("success") and result.get("value"):
+                    return str(result["value"])
+            return None
+
+        return await self.host_lookup((platform, user_id), lookup)
+
+    async def enrich_directory(self, modules, links):
+        circle = modules.get("circle", {}).get("data") or {}
+        profile = modules.get("profile", {}).get("data") or {}
+        calendar = modules.get("calendar", {}).get("data") or {}
+        people = circle.get("people", [])
+        requests = {
+            (str(row.get("platform") or "qq"), str(row["user_id"]))
+            for row in people
+            if row.get("user_id") and (not row.get("name") or row.get("name") == row.get("user_id"))
+        }
+        requests.update(
+            (str(row.get("platform") or "qq"), str(row["target_user_id"]))
+            for row in calendar.get("todos", [])
+            if row.get("target_user_id")
+        )
+        requests.update(
+            (str(row.get("platform") or "qq"), str(row["user_id"]))
+            for row in profile.get("clarity", [])
+            if row.get("user_id")
+        )
+        semaphore = asyncio.Semaphore(8)
+
+        async def resolve(key):
+            async with semaphore:
+                return key, await self.person_label(*key)
+
+        labels = {
+            f"{row.get('platform') or 'qq'}:{row['user_id']}": row["name"]
+            for row in people
+            if row.get("user_id") and row.get("name") and row["name"] != row["user_id"]
+        }
+        for (platform, user_id), name in await asyncio.gather(
+            *(resolve(key) for key in sorted(requests)[:100])
+        ):
+            if name:
+                labels.setdefault(f"{platform}:{user_id}", name)
+        links["person_labels"] = labels
+        links["user_labels"].update(
+            {key[3:]: value for key, value in labels.items() if key.startswith("qq:")}
+        )
+        for row in people:
+            row["display_name"] = labels.get(
+                f"{row.get('platform') or 'qq'}:{row['user_id']}", row.get("name") or row["user_id"]
+            )
+        groups = {}
+        platforms = {"qq", *(str(row.get("platform") or "qq") for row in people)}
+        for module in modules.values():
+            scope = (module.get("data") or {}).get("scope_summary", {})
+            for value in [*scope.get("groups", []), *scope.get("exclude", [])]:
+                if not value.startswith("@"):
+                    platform, kind, uid = anchor(value)
+                    platforms.add(platform)
+                    if kind == "group":
+                        groups[(platform, uid)] = uid
+        insights = modules.get("insights", {}).get("data") or {}
+        observed = {anchor(row["group"]) for row in insights.get("observe_groups", [])}
+        observed.update(
+            anchor(value if ":" not in value else value.replace(":", ":group:", 1))
+            for value in insights.get("passive_observation_groups", [])
+        )
+        if insights.get("enabled") is False:
+            observed.clear()
+        day_observed = {
+            (str(row.get("platform") or "qq"), "group", str(row["group_id"]))
+            for row in (modules.get("day", {}).get("data") or {}).get("observation_groups", [])
+            if row.get("group_id")
+        }
+        for row in insights.get("targets", []):
+            platform, kind, uid = anchor(row["chat"])
+            platforms.add(platform)
+            if kind == "group":
+                groups[(platform, uid)] = uid
+        for platform, kind, uid in observed | day_observed:
+            platforms.add(platform)
+            groups[(platform, uid)] = uid
+        sets = {row["name"]: row.get("members", []) for row in circle.get("group_sets", [])}
+        for members in sets.values():
+            for value in members:
+                platform, kind, uid = anchor(value)
+                platforms.add(platform)
+                if kind == "group":
+                    groups[(platform, uid)] = uid
+
+        async def load_groups(platform):
+            return await self.ctx.chat.get_group_streams(platform)
+
+        for platform in sorted(platforms):
+            result = await self.host_lookup(("groups", platform), lambda p=platform: load_groups(p))
+            for row in (result or {}).get("streams", []):
+                uid = str(row.get("group_id") or "")
+                if uid:
+                    groups[(platform, uid)] = str(row.get("group_name") or uid)
+        matrix = []
+        for (platform, uid), name in sorted(groups.items()):
+            cells = {}
+            for module, probe in modules.items():
+                data = probe.get("data") or {}
+                if not probe.get("ok"):
+                    cells[module] = "不可用"
+                    continue
+                if data.get("enabled") is False:
+                    cells[module] = "未启用"
+                    continue
+                if ((platform, "group", uid) in observed and module in ("day", "insights")) or (
+                    (platform, "group", uid) in day_observed and module == "day"
+                ):
+                    cells[module] = "仅静音采集"
+                    continue
+                scope = data.get("scope_summary")
+                if scope is None:
+                    cells[module] = "范围未知"
+                    continue
+
+                def match(values):
+                    hit, unresolved, user_rule = False, False, False
+                    for value in values:
+                        if value.startswith("@set:"):
+                            members = sets.get(value[5:])
+                            if members is None:
+                                unresolved = True
+                                continue
+                        elif value.startswith("@tag:"):
+                            user_rule = True
+                            continue
+                        else:
+                            members = [value]
+                        for member in members:
+                            target = anchor(member)
+                            user_rule |= target[1] == "user"
+                            hit |= target == (platform, "group", uid)
+                    return hit, unresolved, user_rule
+
+                include, unknown, conditional = match(scope.get("groups", []))
+                excluded, exclusion_unknown, exclusion_user = match(scope.get("exclude", []))
+                mode = scope.get("mode", "all")
+                if excluded or mode == "blacklist" and include:
+                    cells[module] = "排除"
+                elif exclusion_unknown or unknown:
+                    cells[module] = "引用待解析"
+                elif conditional or exclusion_user or scope.get("users"):
+                    cells[module] = "按成员条件"
+                elif mode == "whitelist" and not include:
+                    cells[module] = "排除"
+                else:
+                    cells[module] = "生活生效"
+            matrix.append(
+                {
+                    "platform": platform,
+                    "group_id": uid,
+                    "name": name,
+                    "input": "观察采集" if (platform, "group", uid) in observed else "普通会话",
+                    "modules": cells,
+                }
+            )
+        links["group_roles"] = matrix

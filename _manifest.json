@@ -26,7 +26,11 @@
   "dependencies": [],
   "capabilities": [
     "api.get",
-    "api.call"
+    "api.call",
+    "person.get_id",
+    "person.get_value",
+    "chat.get_group_streams",
+    "config.get"
   ],
   "i18n": {
     "default_locale": "zh-CN",
