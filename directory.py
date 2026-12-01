@@ -34,12 +34,26 @@ class DirectoryMixin:
     async def person_label(self, platform, user_id):
         async def lookup():
             response = await self.ctx.person.get_id(platform, user_id)
-            if not response.get("success") or not response.get("person_id"):
+            person_id = (
+                response.get("person_id")
+                if isinstance(response, dict) and response.get("success")
+                else response
+                if isinstance(response, str)
+                else ""
+            )
+            if not person_id:
                 return None
             for field in ("person_name", "nickname"):
-                result = await self.ctx.person.get_value(response["person_id"], field)
-                if result.get("success") and result.get("value"):
-                    return str(result["value"])
+                result = await self.ctx.person.get_value(person_id, field)
+                value = (
+                    result.get("value")
+                    if isinstance(result, dict) and result.get("success")
+                    else result
+                    if isinstance(result, str)
+                    else ""
+                )
+                if value:
+                    return str(value)
             return None
 
         return await self.host_lookup((platform, user_id), lookup)
@@ -132,7 +146,8 @@ class DirectoryMixin:
 
         for platform in sorted(platforms):
             result = await self.host_lookup(("groups", platform), lambda p=platform: load_groups(p))
-            for row in (result or {}).get("streams", []):
+            streams = result if isinstance(result, list) else (result or {}).get("streams", [])
+            for row in streams:
                 uid = str(row.get("group_id") or "")
                 if uid:
                     groups[(platform, uid)] = str(row.get("group_name") or uid)

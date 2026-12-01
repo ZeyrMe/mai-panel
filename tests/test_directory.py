@@ -1,10 +1,12 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
 from test_panel import FakeAPI, envelope
 
 
-async def test_host_names_cache_manual_priority_and_group_scope_matrix(plugin_class):
+@pytest.mark.parametrize("unwrapped", [False, True])
+async def test_host_names_cache_manual_priority_and_group_scope_matrix(plugin_class, unwrapped):
     p = plugin_class()
     p.set_plugin_config({"plugin": {"config_version": "0.1.0"}})
     scope = {"mode": "all", "groups": [], "users": [], "exclude": []}
@@ -58,6 +60,18 @@ async def test_host_names_cache_manual_priority_and_group_scope_matrix(plugin_cl
         )
     )
     p._set_context(SimpleNamespace(api=api, person=person, chat=chat))
+    if unwrapped:
+        from maibot_sdk.context import PluginContext
+
+        person.get_id.return_value = PluginContext._normalize_capability_result(
+            "person.get_id", person.get_id.return_value
+        )
+        person.get_value.return_value = PluginContext._normalize_capability_result(
+            "person.get_value", person.get_value.return_value
+        )
+        chat.get_group_streams.return_value = PluginContext._normalize_capability_result(
+            "chat.get_group_streams", chat.get_group_streams.return_value
+        )
     data = await p.webui_overview()
     assert data["links"]["person_labels"] == {"qq:101": "手动称呼", "qq:102": "宿主昵称"}
     assert data["modules"]["circle"]["data"]["people"][1]["display_name"] == "宿主昵称"
