@@ -939,7 +939,7 @@
     const ins = mods.insights?.ok ? mods.insights.data : null;
 
     const pills = [];
-    if (day && day.ready) {
+    if (day && day.ready && day.enabled !== false) {
       const sleeping = Boolean(day.state?.sleeping);
       const blockTitle = day.state?.current_block?.title || "日常中";
       const cls = sleeping ? "mp-pill-sleep" : "mp-pill-good";
@@ -983,7 +983,7 @@
     }
 
     const actions = [];
-    if (day && day.ready) {
+    if (day && day.ready && day.enabled !== false) {
       actions.push(`<button class="mp-btn" data-open-modal="day-wake">临时唤醒</button>`);
     }
     if (cal && cal.ready) {
@@ -1012,6 +1012,12 @@
   function renderDayCard(spanClass, expanded) {
     const day = state.overview.modules.day.data;
     const links = state.overview.links || {};
+    if (day.enabled === false) {
+      return `<section class="mp-card ${spanClass}">
+        <div class="mp-card-head"><h2 class="mp-card-title">麦的一天</h2><span class="mp-tag">未启用</span></div>
+        <div class="mp-empty">${esc(day.setup_hint || "请在麦的一天配置页选好作息模板，再开启生活状态。")}</div>
+      </section>`;
+    }
     if (!day.ready) {
       return `<section class="mp-card ${spanClass}"><div class="mp-empty">麦的一天引擎尚未就绪</div></section>`;
     }
@@ -1827,7 +1833,7 @@
         <div class="mp-flush-list">
           ${Object.entries(labels).map(([k, label]) => {
             const m = mods[k] || {};
-            const st = !m.installed ? '<span class="mp-tag">未安装</span>' : (m.ok ? `<span class="mp-tag mp-tag-open">在线 · ${m.latency_ms}ms</span>` : `<span class="mp-tag mp-tag-locked">${esc(m.error || "异常")}</span>`);
+            const st = !m.installed ? '<span class="mp-tag">未安装</span>' : (m.ok ? (m.data?.enabled === false ? '<span class="mp-tag">未启用</span>' : `<span class="mp-tag mp-tag-open">在线 · ${m.latency_ms}ms</span>`) : `<span class="mp-tag mp-tag-locked">${esc(m.error || "异常")}</span>`);
             return `<div class="mp-flush-row"><span>${esc(label)}</span>${st}</div>`;
           }).join("")}
         </div>
