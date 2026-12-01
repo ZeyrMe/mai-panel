@@ -864,11 +864,13 @@
   function schedulePoll() {
     clearTimeout(pollTimer);
     const ins = state.overview?.modules?.insights?.data;
-    const running = ins && Object.values(ins.jobs || {}).some(Boolean);
-    if (running) {
+    const day = state.overview?.modules?.day?.data;
+    const insRunning = ins && Object.values(ins.jobs || {}).some(Boolean);
+    const storyRunning = day && Object.values(day.story_jobs || {}).some(Boolean);
+    if (insRunning || storyRunning) {
       pollTimer = setTimeout(() => {
         void loadOverview(true);
-      }, 3000);
+      }, storyRunning ? 2200 : 3000);
     }
   }
 
@@ -882,9 +884,14 @@
       const data = await enqueue(() => window.maibot.query("overview", args));
       state.overview = data;
       const cal = data?.modules?.calendar?.data;
+      const day = data?.modules?.day?.data;
       if (cal && !state.selectedMonth) state.selectedMonth = cal.month;
       if (!state.selectedDate) {
-        state.selectedDate = data?.modules?.day?.data?.calendar_date || cal?.today || "";
+        state.selectedDate = day?.calendar_date || cal?.today || "";
+      }
+      if (state.modal === "day-block" && state.modalData.block && day?.effective_blocks) {
+        const fresh = day.effective_blocks.find((b) => b.id === state.modalData.block.id);
+        if (fresh) state.modalData.block = fresh;
       }
       schedulePoll();
     } catch (err) {
@@ -983,6 +990,9 @@
     }
 
     const actions = [];
+    if (mods.day?.ok && mods.day?.data?.available_presets) {
+      actions.push(`<button class="mp-btn mp-btn-sm" data-open-modal="day-schedule">作息设置</button>`);
+    }
     actions.push(`<button class="mp-btn mp-btn-sm" data-open-modal="group-roles">群角色</button>`);
     actions.push(`<button class="mp-btn" data-open-modal="modules">模块 (${active.length})</button>`);
     actions.push(`<button class="mp-btn" data-refresh="1" ${state.busy ? "disabled" : ""}>↻ 刷新</button>`);
@@ -1002,7 +1012,10 @@
     const links = state.overview.links || {};
     if (day.enabled === false) {
       return `<section class="mp-card ${spanClass}">
-        <div class="mp-card-head"><h2 class="mp-card-title">麦的一天</h2><span class="mp-tag">未启用</span></div>
+        <div class="mp-card-head">
+          <div class="mp-card-title-wrap"><h2 class="mp-card-title">麦的一天</h2><span class="mp-tag">未启用</span></div>
+          ${day.available_presets ? '<button class="mp-btn mp-btn-sm" data-open-modal="day-schedule">预配作息模板</button>' : ""}
+        </div>
         <div class="mp-empty">${esc(day.setup_hint || "请在麦的一天配置页选好作息模板，再开启生活状态。")}</div>
       </section>`;
     }
@@ -1092,6 +1105,7 @@
             <button class="mp-btn mp-btn-sm" data-open-modal="day-manual">+ 临时日程</button>
             <button class="mp-btn mp-btn-sm" data-open-modal="day-note">记近况</button>
             <button class="mp-btn mp-btn-sm" data-action="day_replan">重排软安排</button>
+            <button class="mp-btn mp-btn-sm" data-open-modal="day-schedule">作息设置</button>
           </div>
         </div>
         ${expanded ? `<div class="mp-expanded-split">${bodyHtml}${weekPreview}</div>` : bodyHtml}
@@ -1322,7 +1336,7 @@
           <div class="mp-card-title-wrap">
             <h2 class="mp-card-title">见闻池与总结</h2>
             ${winPill}
-            <button class="mp-btn mp-btn-sm" data-open-modal="ins-health">${esc(healthText)}</button>
+            <button class="mp-btn mp-btn-sm" data-open-modal="ins-health">${esc(healthText)} · 管理 (${(ins.feeds || []).length})</button>
           </div>
           <div class="mp-seg">
             <button class="mp-seg-btn ${state.insightsTab === "pool" ? "active" : ""}" data-ins-tab="pool">材料池 (${items.length})</button>
@@ -1652,7 +1666,10 @@
       foot = '<button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-note">保存近况</button>';
     } else if (state.modal === "day-block") {
       const b = state.modalData.block || {};
-      const story = mods.day?.data?.block_stories?.[b.id] || {};
+      const dayData = mods.day?.data || {};
+      const story = dayData.block_stories?.[b.id] || {};
+      const generating = Boolean(dayData.story_jobs?.[b.id]);
+      const jobErr = dayData.story_job_errors?.[b.id] || "";
       title = b.title || "日程详情";
       body = `
         <div class="mp-flush-list">
@@ -1662,17 +1679,135 @@
           <div class="mp-flush-row"><strong>来源</strong><span>${b.manual ? "手动临时日程" : (String(b.id || "").startsWith("todo:") ? "日历约定同步" : "每日作息模板")}</span></div>
           <div class="mp-flush-row"><strong>今日意图</strong><span>${esc(b.intent || "尚未填写")}</span></div>
         </div>
+        ${generating ? '<div class="mp-tag mp-tag-soft" style="padding:6px 10px;white-space:normal;">AI 正在后台补写这一段，稍候会自动刷新显示…</div>' : ""}
+        ${jobErr ? `<div class="mp-tag mp-tag-locked" style="padding:6px 10px;white-space:normal;">上次补写未完成：${esc(jobErr)}</div>` : ""}
         <div class="mp-field"><label class="mp-field-label" for="mp-story-text">阶段故事${story.locked_by_user ? " · 已由你锁定" : ""}</label><textarea id="mp-story-text" class="mp-input" maxlength="80" rows="3" placeholder="这段时间经历了什么（最多80字）">${esc(story.summary || "")}</textarea></div>
       `;
-      const started = b.start <= mods.day?.data?.now && !b.sleeping;
-      const ended = b.end <= mods.day?.data?.now && !b.sleeping;
-      foot = `<button class="mp-btn" data-close-modal="1">关闭</button><button class="mp-btn" data-submit-modal="day-story-generate" ${!ended || story.locked_by_user ? "disabled" : ""}>AI 补写这一段</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-story-save" ${!started ? "disabled" : ""}>保存并锁定</button>`;
+      const started = b.start <= dayData.now && !b.sleeping;
+      const ended = b.end <= dayData.now && !b.sleeping;
+      foot = `<button class="mp-btn" data-close-modal="1">关闭</button><button class="mp-btn" data-submit-modal="day-story-generate" ${!ended || story.locked_by_user || generating ? "disabled" : ""}>${generating ? "补写中…" : "AI 补写这一段"}</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-story-save" ${!started ? "disabled" : ""}>保存并锁定</button>`;
     } else if (state.modal === "group-roles") {
-      title = "群角色与生效范围";
+      title = "群角色与生效范围设置";
       wide = true;
       const rows = state.overview.links?.group_roles || [];
-      const columns = {day: "生活", calendar: "日历", insights: "见闻", circle: "关系", profile: "人设"};
-      body = `<p class="mp-muted">输入来源与模块生效分别列出；按成员条件表示需结合发言人判断。</p><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;text-align:left"><thead><tr><th>群</th><th>输入</th>${Object.values(columns).map((name) => `<th>${name}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr><td style="padding:12px 8px"><strong>${esc(row.name)}</strong><div class="mp-muted mp-mono">${esc(row.platform)} · ${esc(row.group_id)}</div></td><td>${esc(row.input)}</td>${Object.keys(columns).map((key) => `<td style="padding:8px">${esc(row.modules[key] || "未知")}</td>`).join("")}</tr>`).join("")}</tbody></table>${rows.length ? "" : '<div class="mp-empty">尚无群会话或群配置</div>'}</div>`;
+      const columns = { day: "生活", calendar: "日历", insights: "见闻", circle: "关系", profile: "人设" };
+      const availableCols = Object.keys(columns).filter((k) => mods[k]?.installed && mods[k]?.ok);
+      body = `
+        <p class="mp-muted">每个模块的生效范围可按群单独覆盖（运行态持久保存，不改原始配置文件）；见闻与生活支持直接开关观察采集或分享接收。</p>
+        <div style="overflow:auto">
+          <table style="width:100%;border-collapse:collapse;text-align:left">
+            <thead>
+              <tr>
+                <th style="padding:8px">群会话</th>
+                <th style="padding:8px">输入定位</th>
+                ${availableCols.map((k) => `<th style="padding:8px">${columns[k]}</th>`).join("")}
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((row) => `
+                <tr style="border-top:1px solid var(--mp-border)">
+                  <td style="padding:10px 8px">
+                    <strong>${esc(row.name)}</strong>
+                    <div class="mp-muted mp-mono" style="font-size:11px;">${esc(row.platform)} · ${esc(row.group_id)}</div>
+                  </td>
+                  <td style="padding:10px 8px">
+                    <span class="mp-tag ${row.day_observed || row.insights_observed ? "mp-pill-warn" : ""}">${esc(row.input)}</span>
+                  </td>
+                  ${availableCols.map((key) => {
+                    const label = row.modules[key] || "未知";
+                    const curRule = (row.scope_rules && row.scope_rules[key]) || "inherit";
+                    const tagCls = label === "排除" || label === "未启用" || label === "不可用"
+                      ? "mp-tag-locked"
+                      : (label.includes("采集") || label === "按成员条件" ? "mp-tag-soft" : "mp-tag-open");
+                    const extras = [];
+                    if (key === "day") {
+                      extras.push(`<button class="mp-btn mp-btn-sm ${row.day_observed ? "mp-btn-primary" : ""}" data-group-toggle="day-obs" data-platform="${esc(row.platform)}" data-group-id="${esc(row.group_id)}" data-next="${row.day_observed ? "0" : "1"}">${row.day_observed ? "已静音观察" : "设静音观察"}</button>`);
+                    } else if (key === "insights") {
+                      extras.push(`<button class="mp-btn mp-btn-sm ${row.insights_observed ? "mp-btn-primary" : ""}" data-group-toggle="ins-obs" data-platform="${esc(row.platform)}" data-group-id="${esc(row.group_id)}" data-next="${row.insights_observed ? "0" : "1"}">${row.insights_observed ? "观察中" : "设观察群"}</button>`);
+                      extras.push(`<button class="mp-btn mp-btn-sm ${row.insights_shared ? "mp-btn-primary" : ""}" data-group-toggle="ins-share" data-platform="${esc(row.platform)}" data-group-id="${esc(row.group_id)}" data-next="${row.insights_shared ? "0" : "1"}">${row.insights_shared ? "接收分享" : "允许分享"}</button>`);
+                    }
+                    return `
+                      <td style="padding:8px;vertical-align:top;">
+                        <div style="display:flex;flex-direction:column;gap:4px;min-width:105px;">
+                          <span class="mp-tag ${tagCls}">${esc(label)}</span>
+                          <select class="mp-input" style="padding:3px 6px;font-size:11.5px;" data-group-scope="1" data-module="${esc(key)}" data-platform="${esc(row.platform)}" data-group-id="${esc(row.group_id)}">
+                            <option value="inherit" ${curRule === "inherit" ? "selected" : ""}>跟随配置</option>
+                            <option value="include" ${curRule === "include" ? "selected" : ""}>强制生效</option>
+                            <option value="exclude" ${curRule === "exclude" ? "selected" : ""}>强制排除</option>
+                          </select>
+                          ${extras.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${extras.join("")}</div>` : ""}
+                        </div>
+                      </td>
+                    `;
+                  }).join("")}
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+          ${rows.length ? "" : '<div class="mp-empty">尚无群会话或群配置</div>'}
+        </div>
+      `;
+    } else if (state.modal === "day-schedule") {
+      wide = true;
+      title = "作息模板与智能生成设置";
+      const day = mods.day?.data || {};
+      const draft = state.modalData.draft || {
+        preset: day.effective_preset || day.preset || "worker",
+        daily_polish_enabled: Boolean(day.daily_polish_enabled),
+        story_backfill_enabled: Boolean(day.story_backfill_enabled),
+        replan_today: false,
+        tab: "weekdays",
+        week: JSON.parse(JSON.stringify(day.week_template || { weekdays: [], weekend: [], overrides: {} })),
+      };
+      state.modalData.draft = draft;
+      const presetLabels = {
+        student: "student（学生党：早八/课程刚性）",
+        worker: "worker（上班族：9-12/13-18 刚性）",
+        night_owl: "night_owl（夜猫子：11:00–02:00）",
+        relaxed: "relaxed（松弛宅家：10:00–00:30 大段自由）",
+        custom: "custom（自定义作息模板）",
+      };
+      const curList = draft.tab === "weekend" ? (draft.week.weekend || []) : (draft.week.weekdays || []);
+      body = `
+        <div class="mp-form-row">
+          <div class="mp-field">
+            <label class="mp-field-label" for="mp-sched-preset">当前作息模板</label>
+            <select id="mp-sched-preset" class="mp-input" data-sched-preset="1">
+              ${Object.keys(day.available_presets || presetLabels).map((name) => `<option value="${esc(name)}" ${draft.preset === name ? "selected" : ""}>${esc(presetLabels[name] || name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="mp-field" style="justify-content:flex-end;">
+            <label class="mp-tag" style="cursor:pointer;"><input type="checkbox" data-sched-flag="daily_polish_enabled" ${draft.daily_polish_enabled ? "checked" : ""} /> 启用每日意图（每天一次为活动写打算）</label>
+            <label class="mp-tag" style="cursor:pointer;"><input type="checkbox" data-sched-flag="story_backfill_enabled" ${draft.story_backfill_enabled ? "checked" : ""} /> 启用阶段故事（时段结束后自动补写）</label>
+            <label class="mp-tag" style="cursor:pointer;"><input type="checkbox" data-sched-flag="replan_today" ${draft.replan_today ? "checked" : ""} /> 保存后立即重排今日剩余软安排</label>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="mp-seg">
+            <button class="mp-seg-btn ${draft.tab === "weekdays" ? "active" : ""}" data-sched-tab="weekdays">工作日模板 (${(draft.week.weekdays || []).length})</button>
+            <button class="mp-seg-btn ${draft.tab === "weekend" ? "active" : ""}" data-sched-tab="weekend">周末假日模板 (${(draft.week.weekend || []).length})</button>
+          </div>
+          <button class="mp-btn mp-btn-sm" data-sched-add="1">+ 添加时段</button>
+        </div>
+        <div class="mp-flush-list">
+          ${curList.map((blk, idx) => `
+            <div class="mp-flush-row" style="flex-wrap:wrap;">
+              <input class="mp-input" style="width:92px;" type="time" value="${esc(blk.start)}" data-sched-idx="${idx}" data-sched-field="start" />
+              <span>–</span>
+              <input class="mp-input" style="width:92px;" type="time" value="${esc(blk.end)}" data-sched-idx="${idx}" data-sched-field="end" />
+              <input class="mp-input" style="flex:1;min-width:120px;" maxlength="60" value="${esc(blk.title)}" placeholder="活动名称" data-sched-idx="${idx}" data-sched-field="title" />
+              <select class="mp-input" style="width:110px;" data-sched-idx="${idx}" data-sched-field="flexibility">
+                <option value="locked" ${blk.flexibility === "locked" ? "selected" : ""}>fixed/固定</option>
+                <option value="soft" ${blk.flexibility === "soft" ? "selected" : ""}>soft/常规</option>
+                <option value="open" ${blk.flexibility === "open" ? "selected" : ""}>open/空闲</option>
+              </select>
+              <label class="mp-tag" style="cursor:pointer;"><input type="checkbox" ${blk.sleeping ? "checked" : ""} data-sched-idx="${idx}" data-sched-field="sleeping" /> 睡觉</label>
+              <button class="mp-btn mp-btn-sm" data-sched-del="${idx}">删</button>
+            </div>
+          `).join("") || '<div class="mp-empty">暂无时段，请点击右上角「+ 添加时段」</div>'}
+        </div>
+      `;
+      foot = '<button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn" data-submit-modal="day-schedule-reset">恢复配置默认</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-schedule-save">保存作息设置</button>';
     } else if (state.modal === "day-week") {
       wide = true;
       title = "本周作息模板与动态流水";
@@ -1739,15 +1874,95 @@
       foot = '<button class="mp-btn" data-check-conflict="1">检查档期冲突</button><button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="cal-add">保存待办</button>';
     } else if (state.modal === "cal-holidays") {
       wide = true;
-      title = "节假日调休同步与近期纪念日";
+      title = "调休缓存与重要日子管理";
       const cal = mods.calendar?.data || {};
       const years = (cal.holiday_years || []).join("、") || "暂未同步";
+      const evForm = state.modalData.evForm || null;
+      const customEvents = cal.custom_events || [];
+      const configEvents = cal.config_events || [];
       body = `
         <div class="mp-subbox">
           <div class="mp-subbox-title"><span>年度调休缓存：${esc(years)}</span><button class="mp-btn mp-btn-sm mp-btn-primary" data-action="calendar_sync_holidays">立即同步调休表</button></div>
         </div>
-        <div class="mp-flush-list">
-          ${(cal.upcoming_events || []).map((e) => `<div class="mp-flush-row"><strong>${esc(e.title)}</strong><span class="mp-mono mp-muted">${esc(e.date)}</span><span class="mp-tag">还有 ${e.days} 天</span></div>`).join("") || '<div class="mp-empty">未来 30 天暂无重要日期</div>'}
+        <div class="mp-subbox">
+          <div class="mp-subbox-title">
+            <span>重要日子 / 生日 / 倒计时</span>
+            <button class="mp-btn mp-btn-sm mp-btn-primary" data-cal-ev-new="1">+ 添加重要日子</button>
+          </div>
+          ${evForm ? `
+            <div style="display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--mp-border);border-radius:8px;margin-bottom:8px;">
+              <div class="mp-form-row">
+                <div class="mp-field"><label class="mp-field-label" for="mp-ev-title">名称</label><input id="mp-ev-title" class="mp-input" maxlength="80" value="${esc(evForm.title || "")}" placeholder="如：阿云生日、考研倒计时" /></div>
+                <div class="mp-field"><label class="mp-field-label" for="mp-ev-date">日期（YYYY-MM-DD）</label><input id="mp-ev-date" class="mp-input" value="${esc(evForm.date || "")}" placeholder="农历也填数字月日如 2000-08-15" /></div>
+              </div>
+              <div class="mp-form-row">
+                <div class="mp-field">
+                  <label class="mp-field-label" for="mp-ev-cal">历法</label>
+                  <select id="mp-ev-cal" class="mp-input">
+                    <option value="solar" ${(evForm.calendar || "solar") === "solar" ? "selected" : ""}>solar（公历/阳历）</option>
+                    <option value="lunar" ${evForm.calendar === "lunar" ? "selected" : ""}>lunar（农历/阴历）</option>
+                  </select>
+                </div>
+                <div class="mp-field">
+                  <label class="mp-field-label" for="mp-ev-kind">类型</label>
+                  <select id="mp-ev-kind" class="mp-input">
+                    <option value="birthday" ${(evForm.kind || "birthday") === "birthday" ? "selected" : ""}>birthday（生日）</option>
+                    <option value="countdown" ${evForm.kind === "countdown" ? "selected" : ""}>countdown（倒计时/纪念）</option>
+                    <option value="custom" ${evForm.kind === "custom" ? "selected" : ""}>custom（特别日子）</option>
+                    <option value="holiday" ${evForm.kind === "holiday" ? "selected" : ""}>holiday（休息日）</option>
+                    <option value="workday" ${evForm.kind === "workday" ? "selected" : ""}>workday（补班日）</option>
+                  </select>
+                </div>
+              </div>
+              <div class="mp-form-row">
+                <div class="mp-field"><label class="mp-field-label" for="mp-ev-remind">提前提醒天数</label><input id="mp-ev-remind" class="mp-input" type="number" min="0" max="365" value="${esc(evForm.reminder_days ?? 7)}" /></div>
+                <div class="mp-field"><label class="mp-field-label" for="mp-ev-note">备注（可选）</label><input id="mp-ev-note" class="mp-input" maxlength="200" value="${esc(evForm.note || "")}" /></div>
+              </div>
+              <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+                <div style="display:flex;gap:12px;">
+                  <label class="mp-tag"><input id="mp-ev-yearly" type="checkbox" ${evForm.yearly !== false ? "checked" : ""} /> 每年重复</label>
+                  <label class="mp-tag"><input id="mp-ev-leap" type="checkbox" ${evForm.leap_month ? "checked" : ""} /> 农历闰月</label>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button class="mp-btn mp-btn-sm" data-cal-ev-cancel="1">取消</button>
+                  <button class="mp-btn mp-btn-sm mp-btn-primary" data-submit-modal="cal-event-save">保存日子</button>
+                </div>
+              </div>
+            </div>
+          ` : ""}
+          <div class="mp-flush-list">
+            ${customEvents.map((e) => `
+              <div class="mp-flush-row">
+                <div style="flex:1;min-width:0;">
+                  <strong>${esc(e.title)}</strong>
+                  <span class="mp-tag">${e.calendar === "lunar" ? (e.leap_month ? "农历闰月" : "农历") : "公历"}</span>
+                  ${e.yearly ? '<span class="mp-tag">每年</span>' : ""}
+                  <div class="mp-muted mp-mono" style="font-size:11px;">${esc(e.date)} · 提前 ${e.reminder_days || 0} 天${e.note ? " · " + esc(e.note) : ""}</div>
+                </div>
+                <div style="display:flex;gap:4px;">
+                  <button class="mp-btn mp-btn-sm" data-cal-ev-edit="${esc(e.id)}">编辑</button>
+                  <button class="mp-btn mp-btn-sm" data-cal-ev-del="${esc(e.id)}">删除</button>
+                </div>
+              </div>
+            `).join("")}
+            ${configEvents.map((e) => `
+              <div class="mp-flush-row">
+                <div style="flex:1;min-width:0;">
+                  <strong>${esc(e.title)}</strong>
+                  <span class="mp-tag">配置只读</span>
+                  <span class="mp-tag">${e.calendar === "lunar" ? "农历" : "公历"}</span>
+                  <div class="mp-muted mp-mono" style="font-size:11px;">${esc(e.date)} · 提前 ${e.reminder_days || 0} 天</div>
+                </div>
+              </div>
+            `).join("")}
+            ${!customEvents.length && !configEvents.length ? '<div class="mp-empty">暂无自定义重要日子，点右上角可新增公/农历生日</div>' : ""}
+          </div>
+        </div>
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>未来 30 天临近节日与倒计时</span></div>
+          <div class="mp-flush-list">
+            ${(cal.upcoming_events || []).map((e) => `<div class="mp-flush-row"><strong>${esc(e.title)}</strong><span class="mp-mono mp-muted">${esc(e.date)}</span><span class="mp-tag">还有 ${e.days} 天</span></div>`).join("") || '<div class="mp-empty">未来 30 天暂无重要日期</div>'}
+          </div>
         </div>
       `;
     } else if (state.modal === "ins-item") {
@@ -1765,11 +1980,64 @@
         ${item.url ? `<div class="mp-field"><label class="mp-field-label">原文链接（沙箱内仅复制查看）</label><input class="mp-input mp-mono" readonly value="${esc(item.url)}" /></div>` : ""}
       `;
     } else if (state.modal === "ins-health") {
-      title = "订阅源与路由健康状态";
+      wide = true;
+      title = "RSS 信息源管理与健康状态";
       const ins = mods.insights?.data || {};
+      const feedForm = state.modalData.feedForm || null;
+      const feeds = ins.feeds || [];
+      const healthMap = new Map((ins.health || []).map((h) => [h.source, h]));
       body = `
-        <div class="mp-flush-list">
-          ${(ins.health || []).map((h) => `<div class="mp-flush-row"><span>${esc(h.source)}</span><span class="mp-tag ${h.ok ? "mp-tag-open" : "mp-tag-locked"}">${esc(h.label)}</span></div>`).join("") || '<div class="mp-empty">暂无拉取记录</div>'}
+        <div class="mp-subbox">
+          <div class="mp-subbox-title">
+            <span>订阅源列表 (${feeds.length})</span>
+            <button class="mp-btn mp-btn-sm mp-btn-primary" data-ins-feed-new="1">+ 添加订阅源</button>
+          </div>
+          ${feedForm ? `
+            <div style="display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--mp-border);border-radius:8px;margin-bottom:8px;">
+              <div class="mp-form-row">
+                <div class="mp-field"><label class="mp-field-label" for="mp-feed-id">代号（可选）</label><input id="mp-feed-id" class="mp-input" maxlength="80" value="${esc(feedForm.id || "")}" placeholder="如 tech_rss" /></div>
+                <div class="mp-field"><label class="mp-field-label" for="mp-feed-tags">标签（逗号分隔）</label><input id="mp-feed-tags" class="mp-input" value="${esc((feedForm.tags || ["default"]).join(","))}" placeholder="tech, acg" /></div>
+              </div>
+              <div class="mp-field"><label class="mp-field-label" for="mp-feed-url">RSS / Atom 链接</label><input id="mp-feed-url" class="mp-input" maxlength="500" value="${esc(feedForm.url || "")}" placeholder="输入完整 RSS 或 Atom 订阅链接" ${feedForm.source === "config" ? "readonly" : ""} /></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <label class="mp-tag"><input id="mp-feed-enabled" type="checkbox" ${feedForm.enabled !== false ? "checked" : ""} /> 启用该订阅源</label>
+                <div style="display:flex;gap:6px;">
+                  <button class="mp-btn mp-btn-sm" data-ins-feed-cancel="1">取消</button>
+                  <button class="mp-btn mp-btn-sm mp-btn-primary" data-submit-modal="ins-feed-save">保存订阅源</button>
+                </div>
+              </div>
+            </div>
+          ` : ""}
+          <div class="mp-flush-list">
+            ${feeds.map((f) => {
+              const h = healthMap.get(f.source_key);
+              const statusTag = h ? `<span class="mp-tag ${h.ok ? "mp-tag-open" : "mp-tag-locked"}">${esc(h.label)}</span>` : '<span class="mp-tag">待拉取</span>';
+              return `
+                <div class="mp-flush-row">
+                  <div style="flex:1;min-width:0;">
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                      <strong>${esc(f.id || f.source_key)}</strong>
+                      <span class="mp-tag">${f.source === "config" ? "配置" : "面板添加"}</span>
+                      <span class="mp-tag ${f.enabled ? "mp-tag-open" : "mp-tag-locked"}">${f.enabled ? "启用" : "停用"}</span>
+                      ${statusTag}
+                      ${(f.tags || []).map((t) => `<span class="mp-tag">${esc(t)}</span>`).join("")}
+                    </div>
+                    <div class="mp-muted mp-mono" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.url || f.rsshub_route || "")}</div>
+                  </div>
+                  <div style="display:flex;gap:4px;">
+                    <button class="mp-btn mp-btn-sm" data-ins-feed-edit="${esc(f.source_key)}">编辑</button>
+                    <button class="mp-btn mp-btn-sm" data-ins-feed-del="${esc(f.source_key)}">${f.source === "config" ? "停用" : "删除"}</button>
+                  </div>
+                </div>
+              `;
+            }).join("") || '<div class="mp-empty">暂无订阅源，点右上角可添加</div>'}
+          </div>
+        </div>
+        <div class="mp-subbox">
+          <div class="mp-subbox-title"><span>最近拉取健康记录</span></div>
+          <div class="mp-flush-list">
+            ${(ins.health || []).map((h) => `<div class="mp-flush-row"><span>${esc(h.source)}</span><span class="mp-tag ${h.ok ? "mp-tag-open" : "mp-tag-locked"}">${esc(h.label)}</span></div>`).join("") || '<div class="mp-empty">暂无拉取记录</div>'}
+          </div>
         </div>
       `;
     } else if (state.modal === "circle-person") {
@@ -1884,12 +2152,149 @@
         input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
       }
+      return;
+    }
+    if (target.dataset.schedField && state.modalData.draft) {
+      const idx = Number(target.dataset.schedIdx);
+      const list = state.modalData.draft.tab === "weekend"
+        ? state.modalData.draft.week.weekend
+        : state.modalData.draft.week.weekdays;
+      if (list && list[idx]) {
+        const field = target.dataset.schedField;
+        list[idx][field] = target.type === "checkbox" ? Boolean(target.checked) : target.value;
+      }
+    }
+  });
+
+  app.addEventListener("change", async (event) => {
+    const target = event.target;
+    if (target.dataset.groupScope) {
+      await runAction(
+        "group_set_role",
+        {
+          module: target.dataset.module,
+          platform: target.dataset.platform,
+          group_id: target.dataset.groupId,
+          scope_rule: target.value,
+        },
+        "生效规则已保存"
+      );
+      return;
+    }
+    if (target.dataset.schedPreset && state.modalData.draft) {
+      const preset = target.value;
+      const available = state.overview?.modules?.day?.data?.available_presets || {};
+      state.modalData.draft.preset = preset;
+      if (available[preset]) {
+        state.modalData.draft.week = JSON.parse(JSON.stringify(available[preset]));
+      }
+      render();
+      return;
+    }
+    if (target.dataset.schedFlag && state.modalData.draft) {
+      state.modalData.draft[target.dataset.schedFlag] = Boolean(target.checked);
+      return;
+    }
+    if (target.dataset.schedField && state.modalData.draft) {
+      const idx = Number(target.dataset.schedIdx);
+      const list = state.modalData.draft.tab === "weekend"
+        ? state.modalData.draft.week.weekend
+        : state.modalData.draft.week.weekdays;
+      if (list && list[idx]) {
+        const field = target.dataset.schedField;
+        list[idx][field] = target.type === "checkbox" ? Boolean(target.checked) : target.value;
+      }
     }
   });
 
   app.addEventListener("click", async (event) => {
-    const el = event.target.closest("[data-refresh],[data-open-modal],[data-close-modal],[data-backdrop-close],[data-submit-modal],[data-action],[data-select-date],[data-month-delta],[data-todo-filter],[data-todo-window],[data-todo-op],[data-ins-tab],[data-toggle-insights],[data-open-insight],[data-circle-tab],[data-open-person],[data-delete-person],[data-pick-block],[data-open-block],[data-week-tab],[data-check-conflict],[data-run-probe]");
+    const el = event.target.closest("[data-refresh],[data-open-modal],[data-close-modal],[data-backdrop-close],[data-submit-modal],[data-action],[data-select-date],[data-month-delta],[data-todo-filter],[data-todo-window],[data-todo-op],[data-ins-tab],[data-toggle-insights],[data-open-insight],[data-circle-tab],[data-open-person],[data-delete-person],[data-pick-block],[data-open-block],[data-week-tab],[data-check-conflict],[data-run-probe],[data-group-toggle],[data-sched-tab],[data-sched-add],[data-sched-del],[data-cal-ev-new],[data-cal-ev-edit],[data-cal-ev-del],[data-cal-ev-cancel],[data-ins-feed-new],[data-ins-feed-edit],[data-ins-feed-del],[data-ins-feed-cancel]");
     if (!el) return;
+
+    if (el.dataset.groupToggle) {
+      const kind = el.dataset.groupToggle;
+      const next = el.dataset.next === "1";
+      const payload = { platform: el.dataset.platform, group_id: el.dataset.groupId };
+      if (kind === "day-obs") {
+        payload.module = "day";
+        payload.observe = next;
+      } else if (kind === "ins-obs") {
+        payload.module = "insights";
+        payload.observe = next;
+      } else if (kind === "ins-share") {
+        payload.module = "insights";
+        payload.share_target = next;
+      }
+      await runAction("group_set_role", payload, "群角色已更新");
+      return;
+    }
+    if (el.dataset.schedTab && state.modalData.draft) {
+      state.modalData.draft.tab = el.dataset.schedTab;
+      render();
+      return;
+    }
+    if (el.dataset.schedAdd && state.modalData.draft) {
+      const list = state.modalData.draft.tab === "weekend"
+        ? (state.modalData.draft.week.weekend = state.modalData.draft.week.weekend || [])
+        : (state.modalData.draft.week.weekdays = state.modalData.draft.week.weekdays || []);
+      list.push({ start: "12:00", end: "13:00", title: "新安排", flexibility: "open", sleeping: false });
+      render();
+      return;
+    }
+    if (el.dataset.schedDel !== undefined && state.modalData.draft) {
+      const idx = Number(el.dataset.schedDel);
+      const list = state.modalData.draft.tab === "weekend"
+        ? state.modalData.draft.week.weekend
+        : state.modalData.draft.week.weekdays;
+      if (list) list.splice(idx, 1);
+      render();
+      return;
+    }
+    if (el.dataset.calEvNew) {
+      const today = state.overview?.modules?.calendar?.data?.today || "";
+      state.modalData.evForm = { calendar: "solar", kind: "birthday", yearly: true, leap_month: false, reminder_days: 7, date: today };
+      render();
+      return;
+    }
+    if (el.dataset.calEvCancel) {
+      delete state.modalData.evForm;
+      render();
+      return;
+    }
+    if (el.dataset.calEvEdit) {
+      const ev = (state.overview?.modules?.calendar?.data?.custom_events || []).find((row) => row.id === el.dataset.calEvEdit);
+      if (ev) {
+        state.modalData.evForm = { ...ev };
+        render();
+      }
+      return;
+    }
+    if (el.dataset.calEvDel) {
+      await runAction("calendar_delete_event", { id: el.dataset.calEvDel }, "重要日子已删除");
+      return;
+    }
+    if (el.dataset.insFeedNew) {
+      state.modalData.feedForm = { tags: ["default"], enabled: true };
+      render();
+      return;
+    }
+    if (el.dataset.insFeedCancel) {
+      delete state.modalData.feedForm;
+      render();
+      return;
+    }
+    if (el.dataset.insFeedEdit) {
+      const feed = (state.overview?.modules?.insights?.data?.feeds || []).find((row) => row.source_key === el.dataset.insFeedEdit);
+      if (feed) {
+        state.modalData.feedForm = { ...feed };
+        render();
+      }
+      return;
+    }
+    if (el.dataset.insFeedDel) {
+      await runAction("insights_delete_feed", { source_key: el.dataset.insFeedDel }, "订阅源已更新");
+      return;
+    }
 
     if (el.dataset.backdropClose && event.target !== el) return;
     if (el.dataset.closeModal || el.dataset.backdropClose) {
@@ -2041,7 +2446,54 @@
         const summary = (document.getElementById("mp-story-text")?.value || "").trim();
         ok = await runAction("day_save_story", {block_id: state.modalData.block.id, summary}, "故事已保存并锁定");
       } else if (mode === "day-story-generate") {
-        ok = await runAction("day_generate_story", {block_id: state.modalData.block.id}, "阶段故事已补写");
+        const res = await runAction("day_generate_story", {block_id: state.modalData.block.id}, "已提交后台补写，完成后自动更新");
+        if (res) return;
+      } else if (mode === "day-schedule-save") {
+        const draft = state.modalData.draft;
+        ok = await runAction(
+          "day_save_schedule",
+          {
+            preset: draft.preset,
+            week_template_json: JSON.stringify(draft.week),
+            daily_polish_enabled: Boolean(draft.daily_polish_enabled),
+            story_backfill_enabled: Boolean(draft.story_backfill_enabled),
+            replan_today: Boolean(draft.replan_today),
+          },
+          "作息设置已保存"
+        );
+      } else if (mode === "day-schedule-reset") {
+        ok = await runAction("day_save_schedule", { reset_template: true }, "已恢复配置文件默认作息");
+      } else if (mode === "cal-event-save") {
+        const ev = state.modalData.evForm || {};
+        const title = (document.getElementById("mp-ev-title")?.value || "").trim();
+        const date = (document.getElementById("mp-ev-date")?.value || "").trim();
+        const calendar = document.getElementById("mp-ev-cal")?.value || "solar";
+        const kind = document.getElementById("mp-ev-kind")?.value || "birthday";
+        const reminder_days = Number(document.getElementById("mp-ev-remind")?.value || 0);
+        const note = (document.getElementById("mp-ev-note")?.value || "").trim();
+        const yearly = Boolean(document.getElementById("mp-ev-yearly")?.checked);
+        const leap_month = Boolean(document.getElementById("mp-ev-leap")?.checked);
+        const res = await runAction(
+          "calendar_upsert_event",
+          { id: ev.id || "", title, date, calendar, kind, reminder_days, note, yearly, leap_month },
+          "重要日子已保存"
+        );
+        if (res) delete state.modalData.evForm;
+        return;
+      } else if (mode === "ins-feed-save") {
+        const form = state.modalData.feedForm || {};
+        const id = (document.getElementById("mp-feed-id")?.value || "").trim();
+        const url = (document.getElementById("mp-feed-url")?.value || "").trim();
+        const rawTags = document.getElementById("mp-feed-tags")?.value || "";
+        const tags = rawTags.split(",").map((s) => s.trim()).filter(Boolean);
+        const enabled = Boolean(document.getElementById("mp-feed-enabled")?.checked);
+        const res = await runAction(
+          "insights_upsert_feed",
+          { source_key: form.source_key || "", id, url, tags: tags.length ? tags : ["default"], enabled },
+          "订阅源已保存"
+        );
+        if (res) delete state.modalData.feedForm;
+        return;
       } else if (mode === "day-wake") {
         const minutes = Number(document.getElementById("mp-wake-min")?.value || 15);
         ok = await runAction("day_wake", { minutes }, "临时唤醒已生效");

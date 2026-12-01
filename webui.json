@@ -351,6 +351,200 @@
               "max_length": 160
             }
           }
+        },
+        "group_set_role": {
+          "api": "webui_group_set_role",
+          "version": "1",
+          "parameters": {
+            "module": {
+              "type": "string",
+              "required": true,
+              "choices": [
+                "day",
+                "calendar",
+                "insights",
+                "circle",
+                "profile"
+              ]
+            },
+            "group_id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            },
+            "platform": {
+              "type": "string",
+              "required": false,
+              "max_length": 32
+            },
+            "scope_rule": {
+              "type": "string",
+              "required": false,
+              "choices": [
+                "",
+                "inherit",
+                "include",
+                "exclude"
+              ]
+            },
+            "observe": {
+              "type": "boolean",
+              "required": false
+            },
+            "share_target": {
+              "type": "boolean",
+              "required": false
+            }
+          }
+        },
+        "day_save_schedule": {
+          "api": "webui_day_save_schedule",
+          "version": "1",
+          "parameters": {
+            "preset": {
+              "type": "string",
+              "required": false,
+              "max_length": 32
+            },
+            "week_template_json": {
+              "type": "string",
+              "required": false,
+              "max_length": 32000
+            },
+            "reset_template": {
+              "type": "boolean",
+              "required": false
+            },
+            "daily_polish_enabled": {
+              "type": "boolean",
+              "required": false
+            },
+            "story_backfill_enabled": {
+              "type": "boolean",
+              "required": false
+            },
+            "replan_today": {
+              "type": "boolean",
+              "required": false
+            }
+          }
+        },
+        "calendar_upsert_event": {
+          "api": "webui_calendar_upsert_event",
+          "version": "1",
+          "parameters": {
+            "id": {
+              "type": "string",
+              "required": false,
+              "max_length": 64
+            },
+            "title": {
+              "type": "string",
+              "required": true,
+              "max_length": 80
+            },
+            "date": {
+              "type": "string",
+              "required": true,
+              "max_length": 20
+            },
+            "kind": {
+              "type": "string",
+              "required": false,
+              "choices": [
+                "birthday",
+                "countdown",
+                "holiday",
+                "workday",
+                "custom"
+              ]
+            },
+            "calendar": {
+              "type": "string",
+              "required": false,
+              "choices": [
+                "solar",
+                "lunar"
+              ]
+            },
+            "leap_month": {
+              "type": "boolean",
+              "required": false
+            },
+            "yearly": {
+              "type": "boolean",
+              "required": false
+            },
+            "reminder_days": {
+              "type": "integer",
+              "required": false,
+              "minimum": 0,
+              "maximum": 365
+            },
+            "note": {
+              "type": "string",
+              "required": false,
+              "max_length": 200
+            }
+          }
+        },
+        "calendar_delete_event": {
+          "api": "webui_calendar_delete_event",
+          "version": "1",
+          "parameters": {
+            "id": {
+              "type": "string",
+              "required": true,
+              "max_length": 64
+            }
+          },
+          "confirmation": "确认删除这条运行态重要日子？"
+        },
+        "insights_upsert_feed": {
+          "api": "webui_insights_upsert_feed",
+          "version": "1",
+          "parameters": {
+            "source_key": {
+              "type": "string",
+              "required": false,
+              "max_length": 200
+            },
+            "id": {
+              "type": "string",
+              "required": false,
+              "max_length": 80
+            },
+            "url": {
+              "type": "string",
+              "required": false,
+              "max_length": 500
+            },
+            "tags": {
+              "type": "array",
+              "required": false,
+              "max_items": 16,
+              "items": {
+                "type": "string",
+                "max_length": 40
+              }
+            },
+            "enabled": {
+              "type": "boolean",
+              "required": false
+            }
+          }
+        },
+        "insights_delete_feed": {
+          "api": "webui_insights_delete_feed",
+          "version": "1",
+          "parameters": {
+            "source_key": {
+              "type": "string",
+              "required": true,
+              "max_length": 200
+            }
+          },
+          "confirmation": "确认删除或停用该订阅源？"
         }
       }
     }

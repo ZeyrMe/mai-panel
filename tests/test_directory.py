@@ -77,13 +77,68 @@ async def test_host_names_cache_manual_priority_and_group_scope_matrix(plugin_cl
     assert data["modules"]["circle"]["data"]["people"][1]["display_name"] == "宿主昵称"
     groups = {row["group_id"]: row for row in data["links"]["group_roles"]}
     assert groups["201"]["name"] == "真实群名"
-    assert groups["201"]["modules"]["calendar"] == "生活生效"
+    assert groups["201"]["modules"]["calendar"] == "生效"
+    assert groups["201"]["modules"]["insights"] == "接收分享"
     assert groups["201"]["modules"]["profile"] == "排除"
     assert groups["202"]["modules"]["calendar"] == "排除"
-    assert groups["202"]["modules"]["insights"] == "仅静音采集"
+    assert groups["202"]["modules"]["insights"] == "观察采集"
+    assert groups["202"]["modules"]["day"] == "仅静音采集"
     await p.webui_overview()
     person.get_id.assert_awaited_once()
     chat.get_group_streams.assert_awaited_once()
+
+
+async def test_group_scope_overrides_and_new_panel_actions(plugin_class):
+    p = plugin_class()
+    p.set_plugin_config({"plugin": {"config_version": "0.1.0"}})
+    api = FakeAPI(
+        {
+            "zeyr.mai-insights.panel_snapshot": lambda **kw: envelope(
+                {
+                    "enabled": True,
+                    "scope_summary": {"mode": "all", "groups": [], "users": [], "exclude": []},
+                    "scope_overrides": {"qq:group:301": "exclude"},
+                    "observe_groups": [],
+                    "targets": [],
+                }
+            ),
+            "zeyr.mai-calendar.panel_snapshot": lambda **kw: envelope(
+                {
+                    "enabled": True,
+                    "scope_summary": {"mode": "whitelist", "groups": [], "users": [], "exclude": []},
+                    "scope_overrides": {"qq:group:301": "include"},
+                }
+            ),
+            "zeyr.mai-insights.panel_action": lambda action, payload: envelope({"action": action, **payload}),
+            "zeyr.mai-day.panel_action": lambda action, payload: envelope({"action": action, **payload}),
+            "zeyr.mai-calendar.panel_action": lambda action, payload: envelope({"action": action, **payload}),
+        }
+    )
+    p._set_context(SimpleNamespace(api=api))
+    data = await p.webui_overview()
+    groups = {row["group_id"]: row for row in data["links"]["group_roles"]}
+    assert groups["301"]["modules"]["insights"] == "排除"
+    assert groups["301"]["modules"]["calendar"] == "生效"
+
+    role_res = await p.webui_group_set_role(
+        module="insights", group_id="301", observe=True, share_target=False, scope_rule="include"
+    )
+    assert role_res["data"]["observe"] is True
+    assert role_res["data"]["scope_rule"] == "include"
+
+    sched_res = await p.webui_day_save_schedule(
+        preset="relaxed",
+        week_template_json='{"weekdays":[{"start":"10:00","end":"22:00","title":"宅","flexibility":"open","sleeping":false}],"weekend":[]}',
+        daily_polish_enabled=True,
+    )
+    assert sched_res["data"]["preset"] == "relaxed"
+    assert sched_res["data"]["week_template"]["weekdays"][0]["title"] == "宅"
+
+    ev_res = await p.webui_calendar_upsert_event(title="测试生日", date="2000-01-01", calendar="lunar")
+    assert ev_res["data"]["calendar"] == "lunar"
+
+    feed_res = await p.webui_insights_upsert_feed(id="demo", url="https://example.com/rss.xml", tags=["tech"])
+    assert feed_res["data"]["url"] == "https://example.com/rss.xml"
 
 
 async def test_directory_failure_keeps_ids_and_never_labels_unknown_scope_active(plugin_class):

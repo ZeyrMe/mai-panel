@@ -105,13 +105,19 @@ class DirectoryMixin:
         groups = {}
         platforms = {"qq", *(str(row.get("platform") or "qq") for row in people)}
         for module in modules.values():
-            scope = (module.get("data") or {}).get("scope_summary", {})
+            mod_data = module.get("data") or {}
+            scope = mod_data.get("scope_summary", {})
             for value in [*scope.get("groups", []), *scope.get("exclude", [])]:
                 if not value.startswith("@"):
                     platform, kind, uid = anchor(value)
                     platforms.add(platform)
                     if kind == "group":
                         groups[(platform, uid)] = uid
+            for raw_key in mod_data.get("scope_overrides") or {}:
+                platform, kind, uid = anchor(raw_key)
+                platforms.add(platform)
+                if kind == "group":
+                    groups[(platform, uid)] = uid
         insights = modules.get("insights", {}).get("data") or {}
         observed = {anchor(row["group"]) for row in insights.get("observe_groups", [])}
         observed.update(
@@ -125,6 +131,7 @@ class DirectoryMixin:
             for row in (modules.get("day", {}).get("data") or {}).get("observation_groups", [])
             if row.get("group_id")
         }
+        insights_targets = {anchor(row["chat"]) for row in insights.get("targets", []) if row.get("chat")}
         for row in insights.get("targets", []):
             platform, kind, uid = anchor(row["chat"])
             platforms.add(platform)
@@ -154,18 +161,36 @@ class DirectoryMixin:
         matrix = []
         for (platform, uid), name in sorted(groups.items()):
             cells = {}
+            scope_rules = {}
+            group_key = (platform, "group", uid)
+            override_key = f"{platform}:group:{uid}"
             for module, probe in modules.items():
                 data = probe.get("data") or {}
+                scope_overrides = data.get("scope_overrides") or {}
+                scope_rules[module] = scope_overrides.get(override_key, "inherit")
                 if not probe.get("ok"):
                     cells[module] = "不可用"
+                    continue
+                if module == "day" and (group_key in observed or group_key in day_observed):
+                    cells[module] = "仅静音采集"
+                    continue
+                if module == "insights" and group_key in observed:
+                    cells[module] = "观察采集"
                     continue
                 if data.get("enabled") is False:
                     cells[module] = "未启用"
                     continue
-                if ((platform, "group", uid) in observed and module in ("day", "insights")) or (
-                    (platform, "group", uid) in day_observed and module == "day"
-                ):
-                    cells[module] = "仅静音采集"
+                override_rule = scope_rules[module]
+                if override_rule == "exclude":
+                    cells[module] = "排除"
+                    continue
+                if override_rule == "include":
+                    if module == "day":
+                        cells[module] = "生活生效"
+                    elif module == "insights":
+                        cells[module] = "接收分享" if group_key in insights_targets else "仅可查询"
+                    else:
+                        cells[module] = "生效"
                     continue
                 scope = data.get("scope_summary")
                 if scope is None:
@@ -194,7 +219,7 @@ class DirectoryMixin:
                 include, unknown, conditional = match(scope.get("groups", []))
                 excluded, exclusion_unknown, exclusion_user = match(scope.get("exclude", []))
                 mode = scope.get("mode", "all")
-                if excluded or mode == "blacklist" and include:
+                if excluded or (mode == "blacklist" and include):
                     cells[module] = "排除"
                 elif exclusion_unknown or unknown:
                     cells[module] = "引用待解析"
@@ -202,15 +227,23 @@ class DirectoryMixin:
                     cells[module] = "按成员条件"
                 elif mode == "whitelist" and not include:
                     cells[module] = "排除"
-                else:
+                elif module == "day":
                     cells[module] = "生活生效"
+                elif module == "insights":
+                    cells[module] = "接收分享" if group_key in insights_targets else "仅可查询"
+                else:
+                    cells[module] = "生效"
             matrix.append(
                 {
                     "platform": platform,
                     "group_id": uid,
                     "name": name,
-                    "input": "观察采集" if (platform, "group", uid) in observed else "普通会话",
+                    "input": "观察采集" if group_key in (observed | day_observed) else "普通会话",
                     "modules": cells,
+                    "scope_rules": scope_rules,
+                    "day_observed": group_key in day_observed,
+                    "insights_observed": group_key in observed,
+                    "insights_shared": group_key in insights_targets,
                 }
             )
         links["group_roles"] = matrix

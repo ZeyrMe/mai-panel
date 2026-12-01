@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from typing import Any
 
@@ -105,8 +106,6 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
         plugin_id = MODULES[module]
         full_name = f"{plugin_id}.panel_action"
         timeout_sec = max(self.config.module_timeout_seconds, 6.0 if action == "sync_holidays" else 3.0)
-        if action == "generate_story":
-            timeout_sec = 150.0
         async with asyncio.timeout(timeout_sec):
             if not await self.ctx.api.get(full_name, version="1"):
                 raise ValueError(f"未安装或未启用 {plugin_id}")
@@ -358,6 +357,127 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
     @API("webui_profile_reset_clarity", public=False, version="1")
     async def webui_profile_reset_clarity(self, **kwargs: Any) -> dict[str, Any]:
         return await self._forward_action("profile", "reset_clarity")
+
+    @API("webui_group_set_role", public=False, version="1")
+    async def webui_group_set_role(
+        self,
+        module: str,
+        group_id: str,
+        platform: str = "qq",
+        scope_rule: str = "",
+        observe: bool | None = None,
+        share_target: bool | None = None,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        if module not in MODULES:
+            raise ValueError("未知模块")
+        if module == "insights" and (observe is not None or share_target is not None):
+            payload: dict[str, Any] = {"platform": platform, "group_id": group_id}
+            if scope_rule:
+                payload["scope_rule"] = scope_rule
+            if observe is not None:
+                payload["observe"] = observe
+            if share_target is not None:
+                payload["share_target"] = share_target
+            return await self._forward_action("insights", "set_group_role", payload)
+        if module == "day":
+            payload = {"platform": platform, "group_id": group_id, "rule": scope_rule or "inherit"}
+            if observe is not None:
+                payload["observation"] = observe
+            return await self._forward_action("day", "set_group_scope", payload)
+        return await self._forward_action(
+            module,
+            "set_group_scope",
+            {"platform": platform, "group_id": group_id, "rule": scope_rule or "inherit"},
+        )
+
+    @API("webui_day_save_schedule", public=False, version="1")
+    async def webui_day_save_schedule(
+        self,
+        preset: str = "",
+        week_template_json: str = "",
+        reset_template: bool = False,
+        daily_polish_enabled: bool | None = None,
+        story_backfill_enabled: bool | None = None,
+        replan_today: bool = False,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "reset_template": bool(reset_template),
+            "replan_today": bool(replan_today),
+        }
+        if preset:
+            payload["preset"] = preset
+        if week_template_json.strip():
+            parsed = json.loads(week_template_json)
+            if not isinstance(parsed, dict):
+                raise ValueError("作息模板格式须为 JSON 对象")
+            payload["week_template"] = parsed
+        if daily_polish_enabled is not None:
+            payload["daily_polish_enabled"] = bool(daily_polish_enabled)
+        if story_backfill_enabled is not None:
+            payload["story_backfill_enabled"] = bool(story_backfill_enabled)
+        return await self._forward_action("day", "save_schedule", payload)
+
+    @API("webui_calendar_upsert_event", public=False, version="1")
+    async def webui_calendar_upsert_event(
+        self,
+        title: str,
+        date: str,
+        id: str = "",
+        kind: str = "birthday",
+        calendar: str = "solar",
+        leap_month: bool = False,
+        yearly: bool = True,
+        reminder_days: int = 7,
+        note: str = "",
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return await self._forward_action(
+            "calendar",
+            "upsert_event",
+            {
+                "id": id,
+                "title": title,
+                "date": date,
+                "kind": kind,
+                "calendar": calendar,
+                "leap_month": leap_month,
+                "yearly": yearly,
+                "reminder_days": reminder_days,
+                "note": note,
+            },
+        )
+
+    @API("webui_calendar_delete_event", public=False, version="1")
+    async def webui_calendar_delete_event(self, id: str, **kwargs: Any) -> dict[str, Any]:
+        return await self._forward_action("calendar", "delete_event", {"id": id})
+
+    @API("webui_insights_upsert_feed", public=False, version="1")
+    async def webui_insights_upsert_feed(
+        self,
+        url: str = "",
+        id: str = "",
+        source_key: str = "",
+        tags: list[str] | None = None,
+        enabled: bool = True,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return await self._forward_action(
+            "insights",
+            "upsert_feed",
+            {
+                "source_key": source_key,
+                "id": id,
+                "url": url,
+                "tags": tags or ["default"],
+                "enabled": enabled,
+            },
+        )
+
+    @API("webui_insights_delete_feed", public=False, version="1")
+    async def webui_insights_delete_feed(self, source_key: str, **kwargs: Any) -> dict[str, Any]:
+        return await self._forward_action("insights", "delete_feed", {"source_key": source_key})
 
 
 def create_plugin() -> Plugin:
