@@ -788,6 +788,10 @@
   const dialogs = document.getElementById("mp-dialogs");
   const status = document.getElementById("mp-status");
   const moduleLabels = { day: "麦的一天", calendar: "麦记", insights: "麦麦见闻", circle: "群关系", profile: "麦设", extract: "麦麦深读" };
+  const editorModules = {
+    "day-wake": "day", "day-manual": "day", "day-note": "day", "day-block": "day", "day-schedule": "day",
+    "cal-add": "calendar", "cal-holidays": "calendar", "ins-health": "insights", "circle-person": "circle", profile: "profile",
+  };
   const state = {
     overview: null,
     selectedMonth: "",
@@ -798,6 +802,7 @@
     insightsExpanded: false,
     circleTab: "group",
     circleSearch: "",
+    probeTopic: "",
     highlightBlockId: "",
     weekTab: "weekdays",
     modal: null,
@@ -885,6 +890,14 @@
     );
   }
 
+  function editorIssue(name) {
+    if (!name) return "";
+    const snapshot = state.overview?.modules?.[name];
+    if (snapshot?.ok && snapshot.data && snapshot.data.ready !== false) return "";
+    const reason = snapshot?.error || (snapshot?.installed ? "数据尚未就绪" : "未安装或不可见");
+    return `${moduleLabels[name]}暂时不可用（${reason}）。可继续编辑，恢复后再提交。`;
+  }
+
   function schedulePoll(failed = false) {
     clearTimeout(pollTimer);
     pollFailures = failed ? Math.min(4, pollFailures + 1) : 0;
@@ -920,7 +933,8 @@
         const fresh = day.effective_blocks.find((b) => b.id === state.modalData.block.id);
         if (fresh) state.modalData.block = fresh;
       }
-      schedulePoll(Object.values(data?.modules || {}).some((module) => module.installed && !module.ok));
+      const editor = editorModules[state.modal] || (state.probeTopic && "profile");
+      schedulePoll(Boolean(editorIssue(editor)) || Object.values(data?.modules || {}).some((module) => module.installed && !module.ok));
     } catch (err) {
       showToast(err.message || "加载失败", true);
       if (!state.overview) cards.innerHTML = '<div class="mp-empty">连接失败，请检查宿主和插件状态。<button class="mp-btn" data-refresh="1">重试</button></div>';
@@ -1505,7 +1519,33 @@
     `;
   }
 
+  function renderProfileProbe() {
+    const issue = editorIssue("profile");
+    const result = !issue && state.modalData.probeTopic === state.probeTopic.trim() && state.modalData.probeResult;
+    const probeHtml = result ? `
+      <div class="mp-flush-list">
+        ${(result.entries || []).map((entry) => `
+          <div class="mp-flush-row">
+            <div><strong>${esc(entry.key)}</strong> <span class="mp-tag">${esc(entry.status)}</span></div>
+            <span>${esc(entry.value || entry.teaser || entry.policy || "")}</span>
+          </div>
+        `).join("") || `<div class="mp-empty">${esc(result.policy || "未命中具体档案")}</div>`}
+      </div>
+    ` : "";
+    return `
+      <div class="mp-subbox">
+        <div class="mp-subbox-title"><span>按话题模拟试查</span></div>
+        <div style="display:flex;gap:8px;">
+          <input id="mp-probe-input" class="mp-input" placeholder="输入群友可能问的话题，如：你在哪上学、作息" value="${esc(state.probeTopic)}" />
+          <button class="mp-btn mp-btn-primary" data-run-probe="1" ${issue ? "disabled" : ""}>试查</button>
+        </div>
+        <div style="margin-top:8px;">${probeHtml}</div>
+      </div>
+    `;
+  }
+
   function renderProfileContent(prof) {
+    if (!prof) return renderProfileProbe();
     const entries = prof.entries || [];
     const groups = [
       { key: "public", label: "公开设定", cls: "mp-tag-open" },
@@ -1554,18 +1594,6 @@
       </div>
     `).join("");
 
-    const probeResult = state.modalData.probeResult;
-    const probeHtml = probeResult ? `
-      <div class="mp-flush-list">
-        ${(probeResult.entries || []).map((e) => `
-          <div class="mp-flush-row">
-            <div><strong>${esc(e.key)}</strong> <span class="mp-tag">${esc(e.status)}</span></div>
-            <span>${esc(e.value || e.teaser || e.policy || "")}</span>
-          </div>
-        `).join("") || `<div class="mp-empty">${esc(probeResult.policy || "未命中具体档案")}</div>`}
-      </div>
-    ` : "";
-
     return `
       <div style="display:flex;flex-direction:column;gap:12px;">
         ${extras.length ? `<div class="mp-flush-list">${extras.join("")}</div>` : ""}
@@ -1577,35 +1605,33 @@
           </div>
           <div class="mp-flush-list">${clarityRows || '<div class="mp-empty">暂无正在追问的保密设定</div>'}</div>
         </div>
-        <div class="mp-subbox">
-          <div class="mp-subbox-title"><span>按话题模拟试查</span></div>
-          <div style="display:flex;gap:8px;">
-            <input id="mp-probe-input" class="mp-input" placeholder="输入群友可能问的话题，如：你在哪上学、作息" value="${esc(state.modalData.probeTopic || "")}" />
-            <button class="mp-btn mp-btn-primary" data-run-probe="1">试查</button>
-          </div>
-          <div style="margin-top:8px;">${probeHtml}</div>
-        </div>
+        ${renderProfileProbe()}
       </div>
     `;
   }
 
   function renderProfileStandaloneCard() {
-    const prof = state.overview.modules.profile.data;
+    const prof = state.overview.modules.profile?.data;
+    const issue = editorIssue("profile");
     return `
       <section class="mp-card mp-span-12">
         <div class="mp-card-head">
           <div class="mp-card-title-wrap">
             <h2 class="mp-card-title">麦麦人设档案与追问进度</h2>
-            <span class="mp-tag">${esc(prof.mode)}</span>
+            ${issue ? "" : `<span class="mp-tag">${esc(prof.mode)}</span>`}
           </div>
         </div>
-        ${renderProfileContent(prof)}
+        ${issue ? `<p role="status">${esc(issue)}</p>` : ""}
+        ${renderProfileContent(issue ? null : prof)}
       </section>
     `;
   }
 
   function renderGrid(active) {
     const main = active.filter((m) => m !== "profile" && m !== "extract");
+    if (!main.length && (active.includes("profile") || state.probeTopic)) {
+      return state.modal === "profile" ? "" : `<div class="mp-grid">${renderProfileStandaloneCard()}</div>`;
+    }
     if (!active.length) {
       return `
         <section class="mp-card mp-span-12">
@@ -1614,9 +1640,6 @@
           </div>
         </section>
       `;
-    }
-    if (!main.length && active.includes("profile")) {
-      return `<div class="mp-grid">${renderProfileStandaloneCard()}</div>`;
     }
     if (!main.length) {
       return `<section class="mp-card"><h2 class="mp-card-title">麦麦深读</h2>${renderHealth(state.overview.modules)}</section>`;
@@ -1687,7 +1710,7 @@
     return rows.length ? `<div class="mp-flush-list">${rows.join("")}</div>` : "";
   }
 
-  function renderModal() {
+  function renderModal(issue) {
     if (!state.modal) return "";
     const mods = state.overview?.modules || {};
     let title = "";
@@ -1830,6 +1853,7 @@
         week: JSON.parse(JSON.stringify(day.week_template || { weekdays: [], weekend: [], overrides: {} })),
       };
       state.modalData.draft = draft;
+      if (day.available_presets) state.modalData.presets = day.available_presets;
       const presetLabels = {
         student: "student（学生党：早八/课程刚性）",
         worker: "worker（上班族：9-12/13-18 刚性）",
@@ -1843,7 +1867,7 @@
           <div class="mp-field">
             <label class="mp-field-label" for="mp-sched-preset">当前作息模板</label>
             <select id="mp-sched-preset" class="mp-input" data-sched-preset="1">
-              ${Object.keys(day.available_presets || presetLabels).map((name) => `<option value="${esc(name)}" ${draft.preset === name ? "selected" : ""}>${esc(presetLabels[name] || name)}</option>`).join("")}
+              ${Object.keys(state.modalData.presets || presetLabels).map((name) => `<option value="${esc(name)}" ${draft.preset === name ? "selected" : ""}>${esc(presetLabels[name] || name)}</option>`).join("")}
             </select>
           </div>
           <div class="mp-field" style="justify-content:flex-end;">
@@ -2152,8 +2176,9 @@
       const p = state.modalData.person || null;
       const isEdit = Boolean(p);
       const isConfig = p && p.source === "config";
-      const tagOptions = (mods.circle?.data?.tags || []).map((t) => t.tag);
-      const selectedTags = new Set(p?.tags || []);
+      const selectedTags = state.modalData.selectedTags ??= new Set(p?.tags || []);
+      if (!issue) state.modalData.tagOptions = (mods.circle.data.tags || []).map((tag) => tag.tag);
+      const tagOptions = [...new Set([...(state.modalData.tagOptions || []), ...(p?.tags || []), ...selectedTags])];
       title = isEdit ? `${p.display_name || p.name || p.user_id}（${isConfig ? "配置管理·只读" : "运行态可编辑"}）` : "新增人物关系";
       body = `
         ${isConfig ? '<div class="mp-tag mp-pill-warn" style="padding:6px 10px;">该人物在插件配置页中定义，字段修改请前往「插件配置 → 群关系」；此处仅可重置动态好感度。</div>' : ""}
@@ -2208,7 +2233,7 @@
       wide = true;
       title = "麦麦人设档案册与追问进度";
       const prof = mods.profile?.data;
-      body = prof ? renderProfileContent(prof) : '<div class="mp-empty">麦设插件不可用</div>';
+      body = renderProfileContent(issue ? null : prof);
     } else if (state.modal === "modules") {
       title = "生态模块探测状态";
       body = `
@@ -2231,7 +2256,7 @@
             <h3 class="mp-modal-title" id="mp-dialog-title">${esc(title)}</h3>
             <button class="mp-btn mp-btn-sm" aria-label="关闭" data-close-modal="1">✕</button>
           </div>
-          <div class="mp-modal-body">${body}</div>
+          <div class="mp-modal-body">${issue ? `<p role="status">${esc(issue)}</p>` : ""}${body}</div>
           <div class="mp-modal-foot">${foot}</div>
         </div>
       </div>
@@ -2308,6 +2333,7 @@
   }
 
   function closeModal() {
+    if (state.modal === "profile") state.probeTopic = "";
     state.modal = null;
     state.modalData = {};
     render();
@@ -2318,6 +2344,7 @@
     if (state.overview.enabled === false) {
       updateRegion(head, "");
       updateRegion(cards, '<div class="mp-card"><div class="mp-empty">麦麦生活台已在配置中停用。</div></div>');
+      state.probeTopic = "";
       state.modal = null;
       state.modalData = {};
     } else {
@@ -2327,12 +2354,18 @@
     }
     page.inert = Boolean(state.modal);
     if (state.modal) {
-      const markup = renderModal();
+      const issue = editorIssue(editorModules[state.modal]);
+      const markup = renderModal(issue);
       const draft = state.modalData.draft;
       const form = draft?.week[draft.tab] || state.modalData.feedForm || state.modalData.evForm || state.modalData;
       const sameForm = mountedForm === form;
       updateRegion(dialogs, markup, sameForm);
       mountedForm = form;
+      if (issue) {
+        for (const button of dialogs.querySelectorAll("[data-submit-modal],[data-action],[data-delete-person],[data-check-conflict],[data-cal-ev-del],[data-ins-feed-del]")) {
+          button.disabled = true;
+        }
+      }
       if (state.modal === "cal-add") updateDeliveryHint();
       if (!dialogs.contains(document.activeElement)) {
         const initial = dialogs.querySelector("input:not(:disabled):not([readonly]),textarea:not([readonly]),select:not(:disabled)");
@@ -2349,6 +2382,12 @@
 
   function captureEdit(target) {
     if (target.id || target.name || target.dataset.schedField) target.dataset.edited = "1";
+    if (target.id === "mp-probe-input") state.probeTopic = target.value;
+    if (target.name === "mp-p-tag") {
+      const tags = state.modalData.selectedTags;
+      if (target.checked) tags.add(target.value);
+      else tags.delete(target.value);
+    }
     if (target.dataset.schedField && state.modalData.draft) {
       const draft = state.modalData.draft;
       const block = draft.week[draft.tab]?.[Number(target.dataset.schedIdx)];
@@ -2429,7 +2468,7 @@
     }
     if (target.dataset.schedPreset && state.modalData.draft) {
       const preset = target.value;
-      const available = state.overview?.modules?.day?.data?.available_presets || {};
+      const available = state.modalData.presets || {};
       state.modalData.draft.preset = preset;
       if (available[preset]) {
         state.modalData.draft.week = JSON.parse(JSON.stringify(available[preset]));
@@ -2821,7 +2860,7 @@
         const user_id = (document.getElementById("mp-p-uid")?.value || "").trim();
         const name = (document.getElementById("mp-p-name")?.value || "").trim();
         const custom_note = (document.getElementById("mp-p-note")?.value || "").trim();
-        const tags = Array.from(document.querySelectorAll('input[name="mp-p-tag"]:checked')).map((c) => c.value);
+        const tags = Array.from(state.modalData.selectedTags);
         const is_bot = Boolean(document.getElementById("mp-p-bot")?.checked);
         const persona_master = Boolean(document.getElementById("mp-p-master")?.checked);
         const owner_name = (document.getElementById("mp-p-owner")?.value || "").trim();

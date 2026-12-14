@@ -49,6 +49,25 @@ async function panel(context, data, handlers = {}) {
   return { select, document, timers, change, key };
 }
 
+async function panelWithOutage(context, data, handlers = {}) {
+  let unavailable;
+  const view = await panel(context, data, {
+    ...handlers,
+    overview(response) {
+      if (unavailable) response.modules[unavailable] = { installed: true, ok: false, error: "快照超时", data: null };
+      return response;
+    },
+  });
+  async function refresh(failedModule) {
+    const poll = view.timers.get(unavailable ? 5000 : 3000);
+    unavailable = failedModule;
+    if (poll) poll();
+    else view.select("[data-refresh]").click();
+    await settle();
+  }
+  return { ...view, refresh };
+}
+
 test("polling, validation, conflict checks and notifications preserve edits and focus", async context => {
   const { document, select, change, key, timers } = await panel(context, {
     calendar: { ready: true, today: "2026-12-15" },
@@ -275,3 +294,132 @@ test("only a boolean true enables conditional reminder hints across refreshes", 
   await settle();
   assert.match(select("#mp-status").textContent, /已保存.*尝试发送/);
 });
+
+for (const custom of [false, true]) {
+  test(`relation tags survive an outage and dictionary changes (custom=${custom})`, async context => {
+    const initial = custom ? ["老熟人", "自定义<伙伴>"] : ["老熟人"];
+    const circle = {
+      people: [{ platform: "qq", user_id: "99", source: "runtime", tags: initial }],
+      tags: [{ tag: "老熟人" }, { tag: "同行Bot" }],
+    };
+    let saved;
+    const { select, change, document, refresh } = await panelWithOutage(context, {
+      circle, insights: { jobs: { refresh: true } },
+    }, {
+      circle_upsert_person: args => { saved = args; return { ok: true }; },
+    });
+    select("[data-open-person]").click();
+    const selected = () => Array.from(document.querySelectorAll('[name="mp-p-tag"]:checked'), item => item.value);
+    assert.deepEqual(selected(), initial);
+    select('[value="同行Bot"]').click();
+    const note = change("#mp-p-note", "保留备注");
+    note.focus();
+    note.setSelectionRange(1, 3);
+    await refresh("circle");
+    assert.match(select("#mp-dialogs").textContent, /快照超时/);
+    assert.equal(document.activeElement, note);
+    assert.deepEqual([note.selectionStart, note.selectionEnd], [1, 3]);
+    const save = () => select('[data-submit-modal="circle-person"]');
+    assert.equal(save().disabled, true);
+    assert.equal(select("[data-delete-person]").disabled, true);
+    save().click();
+    await settle();
+    assert.equal(saved, undefined);
+    select('[value="老熟人"]').click();
+    change("#mp-p-note", "补充备注");
+    circle.tags = [{ tag: "老熟人" }, { tag: "新标签" }];
+    await refresh();
+    assert.doesNotMatch(select("#mp-dialogs").textContent, /快照超时/);
+    assert.equal(select("#mp-p-note"), note);
+    assert.equal(save().disabled, false);
+    select('[value="新标签"]').click();
+    save().click();
+    await settle();
+    assert.deepEqual(Array.from(saved.tags), [...initial.slice(1), "同行Bot", "新标签"]);
+    assert.equal(saved.custom_note, "补充备注");
+  });
+}
+
+test("custom tags can be kept or explicitly cleared, and never carry over to new people", async context => {
+  const saved = [];
+  const { select, change } = await panel(context, {
+    circle: { people: [{ platform: "qq", user_id: "99", source: "runtime", tags: ["自定义"] }], tags: [] },
+  }, {
+    circle_upsert_person: args => { saved.push(Array.from(args.tags)); return { ok: true }; },
+  });
+  for (const clear of [false, true]) {
+    select("[data-open-person]").click();
+    change("#mp-p-note", "新备注");
+    if (clear) select('[value="自定义"]').click();
+    select('[data-submit-modal="circle-person"]').click();
+    await settle();
+  }
+  select('[data-open-modal="circle-new"]').click();
+  assert.equal(select('[name="mp-p-tag"]'), null);
+  change("#mp-p-uid", "101");
+  select('[data-submit-modal="circle-person"]').click();
+  await settle();
+  assert.deepEqual(saved, [["自定义"], [], []]);
+});
+
+for (const standalone of [false, true]) {
+  test(`profile probe retains text and selection while unavailable (standalone=${standalone})`, async context => {
+    const data = { profile: { entries: [{ disclosure: "public", key: "城市", value: "杭州" }] } };
+    if (!standalone) data.insights = { jobs: { refresh: true } };
+    let queried;
+    const { select, change, document, refresh } = await panelWithOutage(context, data, {
+      profile_probe: ({ topic }) => { queried = topic; return { probe: { policy: "试查完成" } }; },
+    });
+    if (!standalone) select('[data-open-modal="profile"]').click();
+    const input = change("#mp-probe-input", "你是哪里人");
+    input.focus();
+    input.setSelectionRange(1, 3);
+    await refresh("profile");
+    assert.equal(document.activeElement, input);
+    assert.deepEqual([input.selectionStart, input.selectionEnd], [1, 3]);
+    assert.match(document.body.textContent, /快照超时/);
+    assert.equal(select("[data-run-probe]").disabled, true);
+    change("#mp-probe-input", "你住在哪个城市？");
+    input.setSelectionRange(2, 5);
+    data.profile.entries[0].value = "南京";
+    await refresh();
+    assert.equal(select("#mp-probe-input"), input);
+    assert.equal(document.activeElement, input);
+    assert.deepEqual([input.selectionStart, input.selectionEnd], [2, 5]);
+    assert.match(select("#app").textContent, /南京/);
+    select("[data-run-probe]").click();
+    await settle();
+    assert.equal(queried, "你住在哪个城市？");
+    assert.match(select("#app").textContent, /试查完成/);
+  });
+}
+
+for (const [owner, modal, add, field, submit] of [
+  ["calendar", "cal-add", null, "#mp-todo-text", "cal-add"],
+  ["calendar", "cal-holidays", "[data-cal-ev-new]", "#mp-ev-title", "cal-event-save"],
+  ["insights", "ins-health", "[data-ins-feed-new]", "#mp-feed-id", "ins-feed-save"],
+  ["day", "day-schedule", null, '[data-sched-field="title"]', "day-schedule-save"],
+]) {
+  test(`${modal} retains edits while its module is unavailable`, async context => {
+    const week = { weekdays: [{ start: "10:00", end: "11:00", title: "出门" }], weekend: [] };
+    const { select, change, refresh } = await panelWithOutage(context, {
+      day: { enabled: false, week_template: week, available_presets: { worker: week } },
+      calendar: { ready: true, today: "2026-12-15" },
+      insights: { ready: true, jobs: { refresh: true } },
+    });
+    select(`[data-open-modal="${modal}"]`).click();
+    await settle();
+    if (add) select(add).click();
+    const input = change(field, "第一次编辑");
+    const save = () => select(`[data-submit-modal="${submit}"]`);
+    await refresh(owner);
+    assert.equal(save().disabled, true);
+    assert.equal(select(field).value, "第一次编辑");
+    if (owner === "day") assert.equal(select("#mp-sched-preset").options.length, 1);
+    change(field, "第二次编辑");
+    await refresh();
+    assert.equal(select(field), input);
+    assert.equal(select(field).value, "第二次编辑");
+    assert.equal(save().disabled, false);
+  });
+}
