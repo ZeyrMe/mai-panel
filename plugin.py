@@ -18,6 +18,7 @@ MODULES = {
     "insights": "zeyr.mai-insights",
     "circle": "zeyr.mai-circle",
     "profile": "zeyr.mai-profile",
+    "extract": "zeyr.deep-extract",
 }
 
 
@@ -108,7 +109,7 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
         timeout_sec = max(self.config.module_timeout_seconds, 6.0 if action == "sync_holidays" else 3.0)
         async with asyncio.timeout(timeout_sec):
             if not await self.ctx.api.get(full_name, version="1"):
-                raise ValueError(f"未安装或未启用 {plugin_id}")
+                raise ValueError(f"未安装或未启用 {plugin_id}，请同时检查宿主联动补丁")
             raw = await self.ctx.api.call(full_name, version="1", action=action, payload=payload or {})
         ok, data, error = unwrap_api_envelope(raw)
         if not ok:
@@ -181,6 +182,7 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
             self._probe_module("insights", "panel_snapshot", limit=self.config.insights_limit),
             self._probe_module("circle", "panel_snapshot"),
             self._probe_module("profile", "panel_snapshot"),
+            self._probe_module("extract", "panel_snapshot"),
         )
         modules = {item["module"]: item for item in results}
         links = self._enrich_overview(modules)
@@ -268,8 +270,18 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
         flexibility: str = "soft",
         remind_days: int = 0,
         target_user_id: str = "",
+        repeat: str = "none",
+        repeat_count: int = 1,
         **kwargs: Any,
     ) -> dict[str, Any]:
+        if repeat not in ("none", "daily", "weekly", "monthly"):
+            raise ValueError("重复周期无效")
+        if (
+            type(repeat_count) is not int
+            or not (1 <= repeat_count <= 12)
+            or (repeat == "none") != (repeat_count == 1)
+        ):
+            raise ValueError("单次待办次数为 1，重复待办需填写 2 至 12 次（含首次）")
         return await self._forward_action(
             "calendar",
             "add_todo",
@@ -281,8 +293,15 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
                 "flexibility": flexibility,
                 "remind_days": remind_days,
                 "target_user_id": target_user_id,
+                "repeat": repeat,
+                "repeat_count": repeat_count,
             },
         )
+
+    @API("webui_calendar_export_ical", public=False, version="1")
+    async def webui_calendar_export_ical(self, **kwargs: Any) -> dict[str, Any]:
+        response = await self._forward_action("calendar", "export_ical")
+        return response["data"]
 
     @API("webui_calendar_update_todo", public=False, version="1")
     async def webui_calendar_update_todo(self, op: str, todo_id: str, **kwargs: Any) -> dict[str, Any]:
@@ -369,7 +388,7 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
         share_target: bool | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        if module not in MODULES:
+        if module not in MODULES or module == "extract":
             raise ValueError("未知模块")
         if module == "insights" and (observe is not None or share_target is not None):
             payload: dict[str, Any] = {"platform": platform, "group_id": group_id}
@@ -381,6 +400,16 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
                 payload["share_target"] = share_target
             return await self._forward_action("insights", "set_group_role", payload)
         if module == "day":
+            if observe is not None and not scope_rule:
+                if not self.config.enabled:
+                    raise ValueError("麦麦生活台当前已停用")
+                probe = await self._probe_module("day", "panel_snapshot")
+                snapshot = probe["data"]
+                overrides = snapshot.get("scope_overrides") if isinstance(snapshot, dict) else None
+                if not isinstance(overrides, dict):
+                    raise ValueError("无法读取作息生效规则，请刷新后重试")
+                key = f"{platform.strip() or 'qq'}:group:{group_id.strip()}"
+                scope_rule = overrides.get(key, "inherit")
             payload = {"platform": platform, "group_id": group_id, "rule": scope_rule or "inherit"}
             if observe is not None:
                 payload["observation"] = observe

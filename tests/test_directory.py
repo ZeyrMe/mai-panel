@@ -172,3 +172,38 @@ async def test_story_actions_forward_typed_payloads(plugin_class):
     assert (await p.webui_day_save_story("block", "经过"))["data"]["summary"] == "经过"
     assert (await p.webui_day_generate_story("block"))["ok"]
     assert api.calls[-1][1] == {"action": "generate_story", "payload": {"block_id": "block"}}
+
+
+@pytest.mark.parametrize("rule", ["include", "exclude", "inherit"])
+@pytest.mark.parametrize("observe", [True, False])
+async def test_observation_toggle_keeps_current_day_scope(plugin_class, rule, observe):
+    plugin = plugin_class()
+    plugin.set_plugin_config({})
+    overrides = {"qq:group:301": "exclude"}
+    if rule != "inherit":
+        overrides["other:group:301"] = rule
+    api = FakeAPI(
+        {
+            "zeyr.mai-day.panel_snapshot": lambda: envelope({"scope_overrides": overrides}),
+            "zeyr.mai-day.panel_action": lambda action, payload: envelope(payload),
+        }
+    )
+    plugin._set_context(SimpleNamespace(api=api))
+    await plugin.webui_group_set_role("day", "301", platform="other", observe=observe)
+    assert api.calls[-1][1] == {
+        "action": "set_group_scope",
+        "payload": {"platform": "other", "group_id": "301", "observation": observe, "rule": rule},
+    }
+
+
+async def test_day_scope_unavailable_stops_toggle_but_allows_explicit_choice(plugin_class):
+    plugin = plugin_class()
+    plugin.set_plugin_config({})
+    api = FakeAPI({"zeyr.mai-day.panel_action": lambda action, payload: envelope(payload)})
+    plugin._set_context(SimpleNamespace(api=api))
+    with pytest.raises(ValueError, match="作息生效规则"):
+        await plugin.webui_group_set_role("day", "301", observe=True)
+    assert not api.calls
+    response = await plugin.webui_group_set_role("day", "301", scope_rule="inherit", observe=False)
+    assert response["data"]["rule"] == "inherit"
+    assert response["data"]["observation"] is False

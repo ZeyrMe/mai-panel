@@ -115,3 +115,44 @@ async def test_actions_forward_and_raise_on_errors(plugin_class):
 
     with pytest.raises(ValueError, match="未安装"):
         await plugin.webui_profile_reset_clarity()
+
+
+async def test_extract_status_is_read_only_and_optional(plugin_class):
+    plugin = plugin_class()
+    plugin.set_plugin_config({})
+    health = {
+        "ready": True,
+        "enabled": True,
+        "circuits": [{"source": "bilibili:official", "remaining_seconds": 60, "failures": 3}],
+        "pending_ingest": 2,
+    }
+    api = FakeAPI({"zeyr.deep-extract.panel_snapshot": lambda: envelope(health)})
+    plugin._set_context(SimpleNamespace(api=api))
+    overview = await plugin.webui_overview()
+    assert overview["generated_at"] > 0
+    assert overview["modules"]["extract"]["data"] == health
+    with pytest.raises(ValueError, match="未知模块"):
+        await plugin.webui_group_set_role(module="extract", group_id="123")
+    assert api.calls == [("zeyr.deep-extract.panel_snapshot", {})]
+
+
+async def test_repeat_and_export_ical_use_private_calendar_actions(plugin_class):
+    plugin = plugin_class()
+    plugin.set_plugin_config({})
+    export = {"filename": "mai-calendar.ics", "content": "BEGIN:VCALENDAR\r\nEND:VCALENDAR", "count": 0}
+    api = FakeAPI(
+        {
+            "zeyr.mai-calendar.panel_action": lambda action, payload: envelope(
+                export if action == "export_ical" else payload
+            )
+        }
+    )
+    plugin._set_context(SimpleNamespace(api=api))
+    response = await plugin.webui_calendar_add_todo("self", "开会", repeat="monthly", repeat_count=12)
+    assert response["data"]["repeat"] == "monthly"
+    assert response["data"]["repeat_count"] == 12
+    assert await plugin.webui_calendar_export_ical() == export
+    for repeat, count in (("none", 2), ("weekly", 1), ("daily", 13), ("yearly", 2), ("none", True)):
+        with pytest.raises(ValueError, match="重复"):
+            await plugin.webui_calendar_add_todo("self", "开会", repeat=repeat, repeat_count=count)
+    assert len(api.calls) == 2

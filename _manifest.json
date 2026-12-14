@@ -1,9 +1,9 @@
 {
   "manifest_version": 2,
   "id": "zeyr.mai-panel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "麦麦生活台（生态全景面板）",
-  "description": "面向麦麦插件生态的一体化 WebUI 全景看板：自动发现已安装的麦的一天、麦记、麦麦见闻、群关系与麦设，提供自适应融入式大屏展示、跨插件状态联动与浮层编辑操作。",
+  "description": "生活台聚合作息、日历、见闻、群关系、人设和深读的状态，支持编辑与异常查看。MaiBot 1.4.8 需安装宿主联动补丁。",
   "author": {
     "name": "zeyr",
     "url": "https://github.com/ZeyrMe"

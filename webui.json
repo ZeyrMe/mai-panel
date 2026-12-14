@@ -63,6 +63,11 @@
               "max_length": 40
             }
           }
+        },
+        "calendar_export_ical": {
+          "api": "webui_calendar_export_ical",
+          "version": "1",
+          "parameters": {}
         }
       },
       "actions": {
@@ -178,6 +183,17 @@
               "type": "string",
               "required": false,
               "max_length": 64
+            },
+            "repeat": {
+              "type": "string",
+              "required": false,
+              "choices": ["none", "daily", "weekly", "monthly"]
+            },
+            "repeat_count": {
+              "type": "integer",
+              "required": false,
+              "minimum": 1,
+              "maximum": 12
             }
           }
         },

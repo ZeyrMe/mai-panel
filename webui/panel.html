@@ -708,6 +708,7 @@
 
   .mp-modal-foot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
@@ -751,6 +752,16 @@
     color: #ffffff;
   }
 
+  .mp-toast:empty {
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .mp-root :focus-visible {
+    outline: 2px solid var(--mp-primary);
+    outline-offset: 2px;
+  }
+
   .mp-empty {
     text-align: center;
     padding: 20px 12px;
@@ -760,12 +771,23 @@
 </style>
 
 <div id="app" class="mp-root">
-  <div class="mp-empty">正在连接麦麦生活台...</div>
+  <main id="mp-page">
+    <div id="mp-head"></div>
+    <div id="mp-cards"><div class="mp-empty">正在连接麦麦生活台...</div></div>
+  </main>
+  <div id="mp-dialogs"></div>
+  <div id="mp-status" class="mp-toast" role="status" aria-live="polite" aria-atomic="true"></div>
 </div>
 
 <script>
 (() => {
   const app = document.getElementById("app");
+  const page = document.getElementById("mp-page");
+  const head = document.getElementById("mp-head");
+  const cards = document.getElementById("mp-cards");
+  const dialogs = document.getElementById("mp-dialogs");
+  const status = document.getElementById("mp-status");
+  const moduleLabels = { day: "麦的一天", calendar: "麦记", insights: "麦麦见闻", circle: "群关系", profile: "麦设", extract: "麦麦深读" };
   const state = {
     overview: null,
     selectedMonth: "",
@@ -781,12 +803,14 @@
     modal: null,
     modalData: {},
     busy: false,
-    toast: null,
   };
 
   let queue = Promise.resolve();
   let pollTimer = null;
   let toastTimer = null;
+  let modalTrigger = null;
+  let mountedForm = null;
+  const previousMarkup = new WeakMap();
 
   function enqueue(fn) {
     const next = queue.then(fn, fn);
@@ -805,11 +829,10 @@
 
   function showToast(text, isError = false) {
     clearTimeout(toastTimer);
-    state.toast = { text, isError };
-    render();
+    status.classList.toggle("error", isError);
+    status.textContent = text;
     toastTimer = setTimeout(() => {
-      state.toast = null;
-      render();
+      status.textContent = "";
     }, 3400);
   }
 
@@ -856,7 +879,7 @@
 
   function activeModules() {
     const mods = state.overview?.modules || {};
-    return ["day", "calendar", "insights", "circle", "profile"].filter(
+    return Object.keys(moduleLabels).filter(
       (key) => mods[key] && mods[key].installed && mods[key].ok && mods[key].data
     );
   }
@@ -896,6 +919,7 @@
       schedulePoll();
     } catch (err) {
       showToast(err.message || "加载失败", true);
+      if (!state.overview) cards.innerHTML = '<div class="mp-empty">连接失败，请检查宿主和插件状态。<button class="mp-btn" data-refresh="1">重试</button></div>';
     } finally {
       state.busy = false;
       render();
@@ -977,7 +1001,7 @@
       }
     }
 
-    if (prof && active.length > 1) {
+    if (prof && active.some((name) => name !== "profile" && name !== "extract")) {
       const entries = prof.entries || [];
       const pub = entries.filter((e) => e.disclosure === "public").length;
       const guarded = entries.length - pub;
@@ -989,7 +1013,18 @@
       );
     }
 
+    const circuits = mods.extract?.data?.circuits || [];
+    const frequencyErrors = Object.values(mods).reduce((total, module) => total + Object.keys(module.data?.frequency_errors || {}).length, 0);
+    if (circuits.length || frequencyErrors) {
+      pills.push(`<button class="mp-pill mp-pill-btn mp-pill-danger" data-open-modal="modules">熔断 ${circuits.length} · 频率异常 ${frequencyErrors}</button>`);
+    }
+    if (ins?.counts?.share_failures || ins?.counts?.summary_failures) {
+      pills.push(`<button class="mp-pill mp-pill-btn mp-pill-warn" data-open-modal="modules">分享失败 ${esc(ins.counts.share_failures ?? 0)} · 总结失败 ${esc(ins.counts.summary_failures ?? 0)}</button>`);
+    }
     const actions = [];
+    if (state.overview.generated_at) {
+      actions.push(`<span class="mp-muted">上次刷新 ${esc(new Date(state.overview.generated_at * 1000).toLocaleTimeString("zh-CN", { hour12: false }))}</span>`);
+    }
     if (mods.day?.ok && mods.day?.data?.available_presets) {
       actions.push(`<button class="mp-btn mp-btn-sm" data-open-modal="day-schedule">作息设置</button>`);
     }
@@ -1000,7 +1035,7 @@
     return `
       <header class="mp-hero">
         <div class="mp-hero-pills">
-          ${pills.length ? pills.join("") : '<span class="mp-pill">暂无运行中的生态模块，请在插件配置启用或安装联动插件</span>'}
+          ${pills.length ? pills.join("") : `<span class="mp-pill">${active.length ? `已连接 ${active.length} 个模块` : "尚未连接生态模块，请检查宿主联动补丁"}</span>`}
         </div>
         <div class="mp-hero-actions">${actions.join("")}</div>
       </header>
@@ -1250,6 +1285,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <div class="mp-seg">${filters}</div>
           <div class="mp-seg"><button class="mp-seg-btn ${state.todoWindow === "day" ? "active" : ""}" data-todo-window="day">当天</button><button class="mp-seg-btn ${state.todoWindow === "all" ? "active" : ""}" data-todo-window="all">全部日期</button></div>
+          <button class="mp-btn mp-btn-sm" data-open-modal="cal-export">导出 iCal</button>
           <button class="mp-btn mp-btn-sm" data-action="calendar_cleanup">清理已结束</button>
         </div>
         <div class="mp-flush-list">${todoRows || '<div class="mp-empty">暂无符合条件的待办</div>'}</div>
@@ -1294,7 +1330,7 @@
         : (row.prepared ? '<span class="mp-tag mp-tag-soft">已精选</span>' : '<span class="mp-tag">待整理</span>');
       const snippet = row.insight || row.summary || "暂无摘要";
       return `
-        <div class="mp-flush-row clickable" data-open-insight="${esc(row.id)}">
+        <div class="mp-flush-row clickable" role="button" tabindex="0" data-open-insight="${esc(row.id)}">
           <div style="min-width:0;flex:1;">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span class="mp-tag">${esc(row.source)}</span>
@@ -1352,7 +1388,7 @@
           ? `<button class="mp-btn mp-btn-sm" data-toggle-insights="1">展开剩余 ${items.length - visibleCount} 条</button>`
           : (state.insightsExpanded && items.length > 5 ? `<button class="mp-btn mp-btn-sm" data-toggle-insights="1">收起列表</button>` : "")}
         <div class="mp-card-foot">
-          <span class="mp-muted" style="font-size:11.5px;">待整理 ${ins.counts?.pending ?? 0} · 已精选 ${ins.counts?.prepared ?? 0} · 冷却 ${ins.cooldown_count ?? 0}</span>
+          <span class="mp-muted" style="font-size:11.5px;">待整理 ${ins.counts?.pending ?? 0} · 已精选 ${ins.counts?.prepared ?? 0} · 冷却 ${ins.cooldown_count ?? 0}<br>分享失败 ${esc(ins.counts?.share_failures ?? "—")} · 总结失败 ${esc(ins.counts?.summary_failures ?? "—")} · 待结算 ${esc(ins.counts?.pending_settlements ?? "—")}</span>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="mp-btn mp-btn-sm" data-action="insights_collect" ${collecting ? "disabled" : ""}>${collecting ? "采集中..." : "立即采集"}</button>
             <button class="mp-btn mp-btn-sm" data-action="insights_digest" ${digesting ? "disabled" : ""}>${digesting ? "整理中..." : "立即整理"}</button>
@@ -1396,7 +1432,7 @@
         : "";
       const initial = String(p.display_name || p.name || p.user_id || "?").slice(0, 1);
       return `
-        <div class="mp-person-row" data-open-person="${esc(p.platform)}:${esc(p.user_id)}">
+        <div class="mp-person-row" tabindex="0" role="button" data-open-person="${esc(p.platform)}:${esc(p.user_id)}">
           <div style="display:flex;align-items:center;gap:9px;min-width:0;flex:1;">
             <span class="mp-avatar">${esc(initial)}</span>
             <div style="min-width:0;flex:1;">
@@ -1482,7 +1518,7 @@
               <div class="mp-flush-row">
                 <div>
                   <strong>${esc(r.key)}</strong>
-                  <span style="margin-left:8px;">${esc(r.value)}</span>
+                  <span style="margin-left:8px;">${r.disclosure === "private" ? "已隐藏，前往麦设配置页编辑" : esc(r.value)}</span>
                   ${r.teaser ? `<div class="mp-muted" style="font-size:11.5px;">线索：${esc(r.teaser)}</div>` : ""}
                 </div>
                 ${r.disclosure === "shy" ? `<span class="mp-tag">${esc(r.resistance)}</span>` : ""}
@@ -1563,18 +1599,21 @@
   }
 
   function renderGrid(active) {
-    const main = active.filter((m) => m !== "profile");
+    const main = active.filter((m) => m !== "profile" && m !== "extract");
     if (!active.length) {
       return `
         <section class="mp-card mp-span-12">
           <div class="mp-empty">
-            未检测到已启用的生态插件（麦的一天 / 麦记 / 麦麦见闻 / 群关系 / 麦设）。请确认对应插件已安装并启用。
+            暂时无法读取各插件状态。请确认插件已启用，并检查 MaiBot 1.4.8 的宿主联动补丁是否已安装。
           </div>
         </section>
       `;
     }
     if (!main.length && active.includes("profile")) {
       return `<div class="mp-grid">${renderProfileStandaloneCard()}</div>`;
+    }
+    if (!main.length) {
+      return `<section class="mp-card"><h2 class="mp-card-title">麦麦深读</h2>${renderHealth(state.overview.modules)}</section>`;
     }
 
     const cards = [];
@@ -1615,6 +1654,31 @@
     }
 
     return `<div class="mp-grid">${cards.join("")}</div>`;
+  }
+
+  function renderHealth(mods) {
+    const rows = [];
+    const extract = mods.extract?.data;
+    if (extract) {
+      rows.push(`<div class="mp-flush-row"><strong>深读</strong><span>熔断 ${(extract.circuits || []).length} · 待发 ${esc(extract.pending_ingest ?? 0)}</span></div>`);
+      for (const circuit of extract.circuits || []) {
+        rows.push(`<div class="mp-flush-row"><span>${esc(circuit.source)}</span><span>失败 ${esc(circuit.failures)} 次 · ${esc(circuit.remaining_seconds)} 秒后重试</span></div>`);
+      }
+    }
+    const counts = mods.insights?.data?.counts;
+    if (counts) {
+      rows.push(`<div class="mp-flush-row"><strong>见闻</strong><span>分享失败 ${esc(counts.share_failures ?? "—")} · 总结失败 ${esc(counts.summary_failures ?? "—")} · 待结算 ${esc(counts.pending_settlements ?? "—")}</span></div>`);
+    }
+    const issues = [];
+    for (const name of ["day", "insights", "circle"]) {
+      for (const [stream, reason] of Object.entries(mods[name]?.data?.frequency_errors || {})) {
+        issues.push(`<div class="mp-flush-row"><span>${moduleLabels[name]} · ${esc(stream)}</span><span>${esc(reason)}</span></div>`);
+      }
+    }
+    if (["day", "insights", "circle"].some((name) => mods[name]?.data?.frequency_errors)) {
+      rows.push(`<div class="mp-flush-row"><strong>频率异常</strong><span>${issues.length} 个会话</span></div>`, ...issues);
+    }
+    return rows.length ? `<div class="mp-flush-list">${rows.join("")}</div>` : "";
   }
 
   function renderModal() {
@@ -1802,10 +1866,14 @@
                 <option value="open" ${blk.flexibility === "open" ? "selected" : ""}>open/空闲</option>
               </select>
               <label class="mp-tag" style="cursor:pointer;"><input type="checkbox" ${blk.sleeping ? "checked" : ""} data-sched-idx="${idx}" data-sched-field="sleeping" /> 睡觉</label>
+              <label class="mp-tag"><input type="checkbox" ${blk.negotiable !== false ? "checked" : ""} data-sched-idx="${idx}" data-sched-field="negotiable" /> 可改期</label>
+              <label>偏移分钟 <input class="mp-input" style="width:76px" type="number" min="-1" max="120" value="${esc(blk.max_shift_minutes ?? -1)}" data-sched-idx="${idx}" data-sched-field="max_shift_minutes" /></label>
+              <label>回复倍率 <input class="mp-input" style="width:76px" type="number" min="-1" max="2" step="0.01" value="${esc(blk.reply_weight ?? -1)}" data-sched-idx="${idx}" data-sched-field="reply_weight" /></label>
               <button class="mp-btn mp-btn-sm" data-sched-del="${idx}">删</button>
             </div>
           `).join("") || '<div class="mp-empty">暂无时段，请点击右上角「+ 添加时段」</div>'}
         </div>
+        <div class="mp-muted">偏移分钟、回复倍率填 -1 时沿用默认值。固定时段始终不可改期。</div>
       `;
       foot = '<button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn" data-submit-modal="day-schedule-reset">恢复配置默认</button><button class="mp-btn mp-btn-primary" data-submit-modal="day-schedule-save">保存作息设置</button>';
     } else if (state.modal === "day-week") {
@@ -1830,6 +1898,15 @@
           </div>
         </div>
       `;
+    } else if (state.modal === "cal-export") {
+      title = "导出日历";
+      const calendar = state.modalData.export;
+      body = calendar ? `
+        <div>共 ${esc(calendar.count)} 条已确认且有起止时间的未结束日程，不含日常关心。</div>
+        <label class="mp-field" for="mp-ical">如果宿主限制下载，请复制内容并保存为 UTF-8 编码的 ${esc(calendar.filename)} 文件。</label>
+        <textarea class="mp-input mp-mono" rows="8" readonly id="mp-ical">${esc(calendar.content)}</textarea>
+      ` : `<div class="mp-muted">${esc(state.modalData.error || "正在生成日历…")}</div>`;
+      if (calendar) foot += '<button class="mp-btn" data-submit-modal="ical-select">全选内容</button><button class="mp-btn mp-btn-primary" data-submit-modal="ical-download">下载 .ics</button>';
     } else if (state.modal === "cal-add") {
       title = "新增待办 / 约定 / 关怀提醒";
       const defaultDate = (state.selectedDate && state.selectedDate !== "__all__") ? state.selectedDate : (mods.calendar?.data?.today || "");
@@ -1869,6 +1946,19 @@
           <div class="mp-field"><label class="mp-field-label" for="mp-todo-remind">提前提醒天数</label><input id="mp-todo-remind" class="mp-input" type="number" min="0" max="365" value="0" /></div>
           <div class="mp-field"><label class="mp-field-label" for="mp-todo-target">关联对象账号（可选）</label><input id="mp-todo-target" class="mp-input" maxlength="64" placeholder="QQ 号或留空" /></div>
         </div>
+        <div class="mp-form-row">
+          <div class="mp-field">
+            <label class="mp-field-label" for="mp-todo-repeat">重复周期</label>
+            <select id="mp-todo-repeat" class="mp-input">
+              <option value="none">不重复</option>
+              <option value="daily">每天</option>
+              <option value="weekly">每周</option>
+              <option value="monthly">每月</option>
+            </select>
+          </div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-count">总次数（含首次）</label><input id="mp-todo-count" class="mp-input" type="number" min="2" max="12" value="1" disabled /></div>
+        </div>
+        <div class="mp-muted">重复待办生成 2 至 12 条独立记录。档期预览仅检查首次。</div>
         ${conflictHtml}
       `;
       foot = '<button class="mp-btn" data-check-conflict="1">检查档期冲突</button><button class="mp-btn" data-close-modal="1">取消</button><button class="mp-btn mp-btn-primary" data-submit-modal="cal-add">保存待办</button>';
@@ -2103,24 +2193,25 @@
       body = prof ? renderProfileContent(prof) : '<div class="mp-empty">麦设插件不可用</div>';
     } else if (state.modal === "modules") {
       title = "生态模块探测状态";
-      const labels = { day: "麦的一天 (mai-day)", calendar: "麦记 (mai-calendar)", insights: "麦麦见闻 (mai-insights)", circle: "群关系 (mai-circle)", profile: "麦设 (mai-profile)" };
       body = `
         <div class="mp-flush-list">
-          ${Object.entries(labels).map(([k, label]) => {
+          ${Object.entries(moduleLabels).map(([k, label]) => {
             const m = mods[k] || {};
-            const st = !m.installed ? '<span class="mp-tag">未安装</span>' : (m.ok ? (m.data?.enabled === false ? '<span class="mp-tag">未启用</span>' : `<span class="mp-tag mp-tag-open">在线 · ${m.latency_ms}ms</span>`) : `<span class="mp-tag mp-tag-locked">${esc(m.error || "异常")}</span>`);
-            return `<div class="mp-flush-row"><span>${esc(label)}</span>${st}</div>`;
+            const st = !m.installed ? '<span class="mp-tag">未安装或不可见</span>' : (m.ok ? (m.data?.enabled === false ? '<span class="mp-tag">未启用</span>' : `<span class="mp-tag mp-tag-open">在线 · ${esc(m.latency_ms)}ms</span>`) : `<span class="mp-tag mp-tag-locked">${esc(m.error || "异常")}</span>`);
+            return `<div class="mp-flush-row"><span>${esc(label)} <span class="mp-muted">${esc(m.plugin_id || "")}</span></span>${st}</div>`;
           }).join("")}
         </div>
+        ${renderHealth(mods)}
+        <p class="mp-muted">若已启用的插件仍不可见，请检查宿主联动补丁。面板接口仅对生活台开放。</p>
       `;
     }
 
     return `
       <div class="mp-modal-layer" data-backdrop-close="1">
-        <div class="mp-modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true">
+        <div class="mp-modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="mp-dialog-title" tabindex="-1">
           <div class="mp-modal-head">
-            <h3 class="mp-modal-title">${esc(title)}</h3>
-            <button class="mp-btn mp-btn-sm" data-close-modal="1">✕</button>
+            <h3 class="mp-modal-title" id="mp-dialog-title">${esc(title)}</h3>
+            <button class="mp-btn mp-btn-sm" aria-label="关闭" data-close-modal="1">✕</button>
           </div>
           <div class="mp-modal-body">${body}</div>
           <div class="mp-modal-foot">${foot}</div>
@@ -2129,45 +2220,119 @@
     `;
   }
 
+  const controls = 'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]';
+
+  function keyFor(control) {
+    if (!control) return "";
+    if (control.id) return control.id;
+    if (control.name) return `${control.name}:${control.value}`;
+    return JSON.stringify(control.dataset);
+  }
+
+  function matchingControl(region, previous) {
+    if (!previous) return null;
+    if (region.contains(previous)) return previous;
+    const key = keyFor(previous);
+    return Array.from(region.querySelectorAll('input,select,textarea,button,[tabindex="0"]')).find((item) => keyFor(item) === key);
+  }
+
+  function updateRegion(region, markup, keepForm = true) {
+    if (keepForm && previousMarkup.get(region) === markup) return;
+    const active = region.contains(document.activeElement) ? document.activeElement : null;
+    const scrollTop = region.querySelector(".mp-modal-body")?.scrollTop || 0;
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    if (keepForm) {
+      for (const item of region.querySelectorAll("[data-edited]")) {
+        const next = matchingControl(template.content, item);
+        if (next) next.replaceWith(item);
+      }
+    }
+    region.replaceChildren(template.content);
+    previousMarkup.set(region, markup);
+    const body = region.querySelector(".mp-modal-body");
+    if (body && keepForm) body.scrollTop = scrollTop;
+    if (active && keepForm) matchingControl(region, active)?.focus({ preventScroll: true });
+  }
+
+  function closeModal() {
+    state.modal = null;
+    state.modalData = {};
+    render();
+  }
+
   function render() {
     if (!state.overview) return;
     if (state.overview.enabled === false) {
-      app.innerHTML = '<div class="mp-card"><div class="mp-empty">麦麦生活台已在配置中停用。</div></div>';
-      return;
+      updateRegion(head, "");
+      updateRegion(cards, '<div class="mp-card"><div class="mp-empty">麦麦生活台已在配置中停用。</div></div>');
+      state.modal = null;
+      state.modalData = {};
+    } else {
+      const active = activeModules();
+      updateRegion(head, renderHero(active));
+      updateRegion(cards, renderGrid(active));
     }
-    const active = activeModules();
-    const toastHtml = state.toast
-      ? `<div class="mp-toast ${state.toast.isError ? "error" : ""}">${esc(state.toast.text)}</div>`
-      : "";
-    app.innerHTML = `${renderHero(active)}${renderGrid(active)}${renderModal()}${toastHtml}`;
+    page.inert = Boolean(state.modal);
+    if (state.modal) {
+      const form = state.modalData.feedForm || state.modalData.evForm || state.modalData;
+      const sameForm = mountedForm === form;
+      updateRegion(dialogs, renderModal(), sameForm);
+      mountedForm = form;
+      if (!dialogs.contains(document.activeElement)) {
+        const initial = dialogs.querySelector("input:not(:disabled):not([readonly]),textarea:not([readonly]),select:not(:disabled)");
+        (initial || dialogs.querySelector(controls))?.focus({ preventScroll: true });
+      }
+    } else if (mountedForm) {
+      updateRegion(dialogs, "");
+      mountedForm = null;
+      const previous = matchingControl(page, modalTrigger);
+      (previous || head.querySelector("[data-refresh]"))?.focus({ preventScroll: true });
+      modalTrigger = null;
+    }
+  }
+
+  function captureEdit(target) {
+    if (target.id || target.name) target.dataset.edited = "1";
+    if (target.dataset.schedField && state.modalData.draft) {
+      const draft = state.modalData.draft;
+      const block = draft.week[draft.tab]?.[Number(target.dataset.schedIdx)];
+      if (block) {
+        block[target.dataset.schedField] = target.type === "checkbox" ? target.checked
+          : target.type === "number" ? (target.value === "" ? -1 : Number(target.value)) : target.value;
+      }
+    }
   }
 
   app.addEventListener("input", (event) => {
     const target = event.target;
+    captureEdit(target);
     if (target.dataset.circleSearch) {
       state.circleSearch = target.value;
+      if (event.isComposing) return;
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
       render();
       const input = app.querySelector("[data-circle-search]");
-      if (input) {
-        input.focus();
-        input.setSelectionRange(input.value.length, input.value.length);
-      }
+      if (input) input.setSelectionRange(start, end);
       return;
     }
-    if (target.dataset.schedField && state.modalData.draft) {
-      const idx = Number(target.dataset.schedIdx);
-      const list = state.modalData.draft.tab === "weekend"
-        ? state.modalData.draft.week.weekend
-        : state.modalData.draft.week.weekdays;
-      if (list && list[idx]) {
-        const field = target.dataset.schedField;
-        list[idx][field] = target.type === "checkbox" ? Boolean(target.checked) : target.value;
-      }
+    if ((target.id === "mp-todo-start" || target.id === "mp-todo-end") && state.modalData.conflict) {
+      delete state.modalData.conflict;
+      render();
     }
   });
 
   app.addEventListener("change", async (event) => {
     const target = event.target;
+    captureEdit(target);
+    if (target.id === "mp-todo-repeat") {
+      const count = document.getElementById("mp-todo-count");
+      count.disabled = target.value === "none";
+      count.value = count.disabled ? "1" : String(Math.max(2, Number(count.value)));
+      captureEdit(count);
+      return;
+    }
     if (target.dataset.groupScope) {
       await runAction(
         "group_set_role",
@@ -2195,21 +2360,16 @@
       state.modalData.draft[target.dataset.schedFlag] = Boolean(target.checked);
       return;
     }
-    if (target.dataset.schedField && state.modalData.draft) {
-      const idx = Number(target.dataset.schedIdx);
-      const list = state.modalData.draft.tab === "weekend"
-        ? state.modalData.draft.week.weekend
-        : state.modalData.draft.week.weekdays;
-      if (list && list[idx]) {
-        const field = target.dataset.schedField;
-        list[idx][field] = target.type === "checkbox" ? Boolean(target.checked) : target.value;
-      }
-    }
   });
 
   app.addEventListener("click", async (event) => {
     const el = event.target.closest("[data-refresh],[data-open-modal],[data-close-modal],[data-backdrop-close],[data-submit-modal],[data-action],[data-select-date],[data-month-delta],[data-todo-filter],[data-todo-window],[data-todo-op],[data-ins-tab],[data-toggle-insights],[data-open-insight],[data-circle-tab],[data-open-person],[data-delete-person],[data-pick-block],[data-open-block],[data-week-tab],[data-check-conflict],[data-run-probe],[data-group-toggle],[data-sched-tab],[data-sched-add],[data-sched-del],[data-cal-ev-new],[data-cal-ev-edit],[data-cal-ev-del],[data-cal-ev-cancel],[data-ins-feed-new],[data-ins-feed-edit],[data-ins-feed-del],[data-ins-feed-cancel]");
-    if (!el) return;
+    if (!el || (state.modal && !dialogs.contains(el))) return;
+    if (el.dataset.openModal || el.dataset.openBlock || el.dataset.openPerson || el.dataset.openInsight) {
+      modalTrigger = el;
+    }
+    const original = state.modalData;
+    if (state.busy && (el.dataset.submitModal || el.dataset.deletePerson || el.dataset.action)) return;
 
     if (el.dataset.groupToggle) {
       const kind = el.dataset.groupToggle;
@@ -2237,7 +2397,7 @@
       const list = state.modalData.draft.tab === "weekend"
         ? (state.modalData.draft.week.weekend = state.modalData.draft.week.weekend || [])
         : (state.modalData.draft.week.weekdays = state.modalData.draft.week.weekdays || []);
-      list.push({ start: "12:00", end: "13:00", title: "新安排", flexibility: "open", sleeping: false });
+      list.push({ start: "12:00", end: "13:00", title: "新安排", flexibility: "open", sleeping: false, max_shift_minutes: -1, negotiable: true, reply_weight: -1 });
       render();
       return;
     }
@@ -2298,9 +2458,7 @@
 
     if (el.dataset.backdropClose && event.target !== el) return;
     if (el.dataset.closeModal || el.dataset.backdropClose) {
-      state.modal = null;
-      state.modalData = {};
-      render();
+      closeModal();
       return;
     }
     if (el.dataset.refresh) {
@@ -2387,6 +2545,15 @@
       state.modal = el.dataset.openModal === "circle-new" ? "circle-person" : el.dataset.openModal;
       state.modalData = {};
       render();
+      if (state.modal === "cal-export") {
+        const request = state.modalData;
+        try {
+          request.export = await enqueue(() => window.maibot.query("calendar_export_ical", {}));
+        } catch (err) {
+          request.error = err.message || "生成日历失败";
+        }
+        if (request === state.modalData) render();
+      }
       return;
     }
     if (el.dataset.todoOp) {
@@ -2396,10 +2563,7 @@
     if (el.dataset.deletePerson) {
       const [platform, user_id] = el.dataset.deletePerson.split(":");
       const res = await runAction("circle_delete_person", { platform, user_id }, "关系已删除");
-      if (res) {
-        state.modal = null;
-        render();
-      }
+      if (res && state.modalData === original) closeModal();
       return;
     }
     if (el.dataset.action) {
@@ -2416,6 +2580,7 @@
       }
       try {
         const res = await enqueue(() => window.maibot.query("check_conflict", { start: startVal, end: endVal }));
+        if (state.modalData !== original || startVal !== document.getElementById("mp-todo-start")?.value.replace("T", " ") || endVal !== document.getElementById("mp-todo-end")?.value.replace("T", " ")) return;
         state.modalData.conflict = res;
         render();
       } catch (err) {
@@ -2431,6 +2596,7 @@
       }
       try {
         const res = await enqueue(() => window.maibot.query("profile_probe", { topic }));
+        if (state.modalData !== original || document.getElementById("mp-probe-input")?.value.trim() !== topic) return;
         state.modalData.probeTopic = topic;
         state.modalData.probeResult = res.probe;
         render();
@@ -2441,6 +2607,23 @@
     }
     if (el.dataset.submitModal) {
       const mode = el.dataset.submitModal;
+      if (mode === "ical-select") {
+        document.getElementById("mp-ical").select();
+        return;
+      }
+      if (mode === "ical-download") {
+        const calendar = state.modalData.export;
+        const download = document.createElement("a");
+        try {
+          download.href = URL.createObjectURL(new Blob([calendar.content], { type: "text/calendar;charset=utf-8" }));
+          download.download = "mai-calendar.ics";
+          download.click();
+          setTimeout(() => URL.revokeObjectURL(download.href), 1000);
+        } catch {
+          showToast("宿主不支持下载，请全选后复制日历内容。", true);
+        }
+        return;
+      }
       let ok = null;
       if (mode === "day-story-save") {
         const summary = (document.getElementById("mp-story-text")?.value || "").trim();
@@ -2478,7 +2661,10 @@
           { id: ev.id || "", title, date, calendar, kind, reminder_days, note, yearly, leap_month },
           "重要日子已保存"
         );
-        if (res) delete state.modalData.evForm;
+        if (res && state.modalData.evForm === ev) {
+          delete state.modalData.evForm;
+          render();
+        }
         return;
       } else if (mode === "ins-feed-save") {
         const form = state.modalData.feedForm || {};
@@ -2492,7 +2678,10 @@
           { source_key: form.source_key || "", id, url, tags: tags.length ? tags : ["default"], enabled },
           "订阅源已保存"
         );
-        if (res) delete state.modalData.feedForm;
+        if (res && state.modalData.feedForm === form) {
+          delete state.modalData.feedForm;
+          render();
+        }
         return;
       } else if (mode === "day-wake") {
         const minutes = Number(document.getElementById("mp-wake-min")?.value || 15);
@@ -2514,9 +2703,15 @@
         const end = (document.getElementById("mp-todo-end")?.value || "").replace("T", " ");
         const remind_days = Number(document.getElementById("mp-todo-remind")?.value || 0);
         const target_user_id = (document.getElementById("mp-todo-target")?.value || "").trim();
+        const repeat = document.getElementById("mp-todo-repeat").value;
+        const repeat_count = repeat === "none" ? 1 : Number(document.getElementById("mp-todo-count").value);
+        if (repeat !== "none" && (!Number.isInteger(repeat_count) || repeat_count < 2 || repeat_count > 12)) {
+          showToast("重复次数请填写 2 至 12 之间的整数。", true);
+          return;
+        }
         ok = await runAction(
           "calendar_add_todo",
-          { owner_type, flexibility, text, start, end, remind_days, target_user_id },
+          { owner_type, flexibility, text, start, end, remind_days, target_user_id, repeat, repeat_count },
           "待办已保存"
         );
       } else if (mode === "circle-person") {
@@ -2535,19 +2730,29 @@
           "人物关系已保存"
         );
       }
-      if (ok) {
-        state.modal = null;
-        state.modalData = {};
-        render();
-      }
+      if (ok && state.modalData === original) closeModal();
     }
   });
 
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && state.modal) {
-      state.modal = null;
-      state.modalData = {};
-      render();
+    if (event.isComposing) return;
+    if (["Enter", " "].includes(event.key) && event.target.matches?.('[role="button"]')) {
+      event.preventDefault();
+      event.target.click();
+      return;
+    }
+    if (!state.modal) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeModal();
+    } else if (event.key === "Tab") {
+      const focusable = dialogs.querySelectorAll(controls);
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!dialogs.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     }
   });
 
