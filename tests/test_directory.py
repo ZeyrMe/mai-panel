@@ -5,6 +5,50 @@ import pytest
 from test_panel import FakeAPI, envelope
 
 
+@pytest.mark.parametrize("wrapped", [False, True])
+async def test_reminder_targets_are_explicit_and_never_expose_group_senders(plugin_class, wrapped):
+    plugin = plugin_class()
+    plugin.set_plugin_config({})
+    group = {"platform": "qq", "stream_id": "group", "group_id": "9", "group_name": "测试群", "user_id": "7"}
+    private = {"platform": "qq", "session_id": "private", "user_id": "8", "user_nickname": "朋友"}
+    duplicate = {**private, "session_id": "duplicate"}
+    rows = [
+        group,
+        private,
+        duplicate,
+        duplicate,
+        {**private, "is_group_session": True, "session_id": "invalid"},
+        None,
+        {},
+    ]
+    chat = SimpleNamespace(
+        get_all_streams=AsyncMock(return_value={"success": True, "streams": rows} if wrapped else rows)
+    )
+    api = FakeAPI({"zeyr.mai-calendar.panel_action": lambda action, payload: envelope(payload)})
+    plugin._set_context(SimpleNamespace(chat=chat, api=api))
+    await plugin.webui_overview()
+    chat.get_all_streams.assert_not_awaited()
+    targets = (await plugin.webui_calendar_targets())["targets"]
+    chat.get_all_streams.assert_awaited_once_with(platform="all_platforms")
+    assert {row["stream_id"] for row in targets} == {"group", "private"}
+    assert any("测试群" in row["label"] and "7" not in str(row) for row in targets)
+    assert any("朋友" in row["label"] and row["user_id"] == "8" for row in targets)
+    response = await plugin.webui_calendar_add_todo("self", "跑步", start="明天 08:00", stream_id="private")
+    assert response["data"]["stream_id"] == "private" and response["data"]["start"] == "明天 08:00"
+    with pytest.raises(ValueError, match="私聊"):
+        await plugin.webui_calendar_add_todo("other", "早起", stream_id="private", target_user_id="99")
+    with pytest.raises(ValueError, match="会话"):
+        await plugin.webui_calendar_add_todo("self", "早起", stream_id="missing")
+    chat.get_all_streams.side_effect = TimeoutError
+    with pytest.raises(ValueError, match="会话"):
+        await plugin.webui_calendar_targets()
+    response = await plugin.webui_calendar_add_todo("self", "早起")
+    assert not response["data"].get("stream_id")
+    plugin.config.enabled = False
+    with pytest.raises(ValueError, match="停用"):
+        await plugin.webui_calendar_targets()
+
+
 @pytest.mark.parametrize("unwrapped", [False, True])
 async def test_host_names_cache_manual_priority_and_group_scope_matrix(plugin_class, unwrapped):
     p = plugin_class()

@@ -260,6 +260,10 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
     async def webui_day_generate_story(self, block_id: str, **kwargs: Any) -> dict[str, Any]:
         return await self._forward_action("day", "generate_story", {"block_id": block_id})
 
+    @API("webui_calendar_targets", public=False, version="1")
+    async def webui_calendar_targets(self, **kwargs: Any) -> dict[str, Any]:
+        return {"targets": await self.reminder_targets()}
+
     @API("webui_calendar_add_todo", public=False, version="1")
     async def webui_calendar_add_todo(
         self,
@@ -272,6 +276,7 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
         target_user_id: str = "",
         repeat: str = "none",
         repeat_count: int = 1,
+        stream_id: str = "",
         **kwargs: Any,
     ) -> dict[str, Any]:
         if repeat not in ("none", "daily", "weekly", "monthly"):
@@ -282,6 +287,13 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
             or (repeat == "none") != (repeat_count == 1)
         ):
             raise ValueError("单次待办次数为 1，重复待办需填写 2 至 12 次（含首次）")
+        if stream_id:
+            targets = await self.reminder_targets()
+            target = next((row for row in targets if row["stream_id"] == stream_id), None)
+            if not target:
+                raise ValueError("目标会话不可用，请重新打开新增待办并选择会话")
+            if target["user_id"] and target_user_id and target["user_id"] != target_user_id:
+                raise ValueError("私聊会话与提醒对象不一致")
         return await self._forward_action(
             "calendar",
             "add_todo",
@@ -293,6 +305,7 @@ class Plugin(DirectoryMixin, MaiBotPlugin):
                 "flexibility": flexibility,
                 "remind_days": remind_days,
                 "target_user_id": target_user_id,
+                "stream_id": stream_id,
                 "repeat": repeat,
                 "repeat_count": repeat_count,
             },

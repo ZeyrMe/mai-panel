@@ -64,6 +64,11 @@
             }
           }
         },
+        "calendar_targets": {
+          "api": "webui_calendar_targets",
+          "version": "1",
+          "parameters": {}
+        },
         "calendar_export_ical": {
           "api": "webui_calendar_export_ical",
           "version": "1",
@@ -183,6 +188,11 @@
               "type": "string",
               "required": false,
               "max_length": 64
+            },
+            "stream_id": {
+              "type": "string",
+              "required": false,
+              "max_length": 256
             },
             "repeat": {
               "type": "string",

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "id": "zeyr.mai-panel",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "麦麦生活台（生态全景面板）",
   "description": "生活台聚合作息、日历、见闻、群关系、人设和深读的状态，支持编辑与异常查看。MaiBot 1.4.8 需安装宿主联动补丁。",
   "author": {
@@ -29,6 +29,7 @@
     "api.call",
     "person.get_id",
     "person.get_value",
+    "chat.get_all_streams",
     "chat.get_group_streams",
     "config.get"
   ],

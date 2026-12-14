@@ -807,6 +807,7 @@
 
   let queue = Promise.resolve();
   let pollTimer = null;
+  let pollFailures = 0;
   let toastTimer = null;
   let modalTrigger = null;
   let mountedForm = null;
@@ -884,20 +885,23 @@
     );
   }
 
-  function schedulePoll() {
+  function schedulePoll(failed = false) {
     clearTimeout(pollTimer);
+    pollFailures = failed ? Math.min(4, pollFailures + 1) : 0;
     const ins = state.overview?.modules?.insights?.data;
     const day = state.overview?.modules?.day?.data;
     const insRunning = ins && Object.values(ins.jobs || {}).some(Boolean);
     const storyRunning = day && Object.values(day.story_jobs || {}).some(Boolean);
-    if (insRunning || storyRunning) {
+    if (failed || insRunning || storyRunning) {
+      const delay = failed ? Math.min(30000, 5000 * 2 ** (pollFailures - 1)) : storyRunning ? 2200 : 3000;
       pollTimer = setTimeout(() => {
         void loadOverview(true);
-      }, storyRunning ? 2200 : 3000);
+      }, delay);
     }
   }
 
   async function loadOverview(silent = false) {
+    clearTimeout(pollTimer);
     if (!silent) {
       state.busy = true;
       render();
@@ -916,10 +920,11 @@
         const fresh = day.effective_blocks.find((b) => b.id === state.modalData.block.id);
         if (fresh) state.modalData.block = fresh;
       }
-      schedulePoll();
+      schedulePoll(Object.values(data?.modules || {}).some((module) => module.installed && !module.ok));
     } catch (err) {
       showToast(err.message || "加载失败", true);
       if (!state.overview) cards.innerHTML = '<div class="mp-empty">连接失败，请检查宿主和插件状态。<button class="mp-btn" data-refresh="1">重试</button></div>';
+      schedulePoll(true);
     } finally {
       state.busy = false;
       render();
@@ -1427,7 +1432,7 @@
         p.is_bot ? '<span class="mp-tag mp-tag-sleep">Bot</span>' : "",
         ...(p.tags || []).slice(0, 3).map((t) => `<span class="mp-tag">${esc(t)}</span>`),
       ].filter(Boolean).join("");
-      const sleepTag = links.day_sleeping && Object.keys(links.sleep_streams || {}).length > 0
+      const sleepTag = state.circleTab !== "private" && links.day_sleeping && Object.keys(links.sleep_streams || {}).length > 0
         ? '<span title="当前夜间睡眠静默生效中">🌙</span>'
         : "";
       const initial = String(p.display_name || p.name || p.user_id || "?").slice(0, 1);
@@ -1449,7 +1454,7 @@
               <div class="mp-meter-zero"></div>
               <div class="mp-meter-fill ${meterCls}" style="width:${pct}%"></div>
             </div>
-            <span class="mp-tag mp-mono">${sleepTag}${Number(track.weight).toFixed(2)}x</span>
+            <span class="mp-tag mp-mono">${sleepTag}${p.is_bot ? "群聊批次 " : state.circleTab === "private" ? "参考 " : ""}${Number(track.weight).toFixed(2)}x</span>
           </div>
         </div>
       `;
@@ -1487,6 +1492,7 @@
             <button class="mp-btn mp-btn-sm mp-btn-primary" data-open-modal="circle-new">+ 新增</button>
           </div>
         </div>
+        ${state.circleTab === "private" ? '<p class="mp-muted">私聊只记录互动，不调节群聊倍率。Bot 倍率仅用于纯 Bot 群聊批次。</p>' : ""}
         ${expanded ? `<div class="mp-expanded-split">${listBox}${setsBox}</div>` : listBox}
         <div class="mp-card-foot">
           <span class="mp-muted" style="font-size:11.5px;">共 ${allPeople.length} 人 · 公共集合 ${(circle.group_sets || []).length} 个</span>
@@ -1567,7 +1573,7 @@
         <div class="mp-subbox">
           <div class="mp-subbox-title">
             <span>追问松口进度（已公开 ${prof.known_count || 0} 项）</span>
-            <button class="mp-btn mp-btn-sm" data-action="profile_reset_clarity">重置追问进度</button>
+            <button class="mp-btn mp-btn-sm" data-action="profile_reset_clarity">重置进度与已公开记录</button>
           </div>
           <div class="mp-flush-list">${clarityRows || '<div class="mp-empty">暂无正在追问的保密设定</div>'}</div>
         </div>
@@ -1908,8 +1914,10 @@
       ` : `<div class="mp-muted">${esc(state.modalData.error || "正在生成日历…")}</div>`;
       if (calendar) foot += '<button class="mp-btn" data-submit-modal="ical-select">全选内容</button><button class="mp-btn mp-btn-primary" data-submit-modal="ical-download">下载 .ics</button>';
     } else if (state.modal === "cal-add") {
-      title = "新增待办 / 约定 / 关怀提醒";
+      title = "新增待办 / 约定 / 日常关心";
       const defaultDate = (state.selectedDate && state.selectedDate !== "__all__") ? state.selectedDate : (mods.calendar?.data?.today || "");
+      const targets = state.modalData.targets;
+      const targetError = state.modalData.targetError;
       const conflict = state.modalData.conflict;
       const conflictHtml = conflict
         ? `<div class="mp-tag ${conflict.ok ? "mp-tag-open" : "mp-tag-locked"}" style="padding:6px 10px;white-space:normal;">${conflict.ok ? esc(({free: "该时段空闲", negotiable: "原安排可商量", likely_busy: "按规律可能有安排", likely_free: "按规律可能空闲", uncertain: "远期情况尚不确定"})[conflict.day_availability] || "暂未发现刚性冲突") + (conflict.basis ? " · " + esc(conflict.basis) : "") : "⚠ " + esc(conflict.local_conflict || ("作息冲突：" + (conflict.day_conflicts || []).join("、") || conflict.day_availability))}</div>`
@@ -1939,11 +1947,21 @@
           <input id="mp-todo-text" class="mp-input" maxlength="300" placeholder="例如：晚上八点一起打游戏" />
         </div>
         <div class="mp-form-row">
-          <div class="mp-field"><label class="mp-field-label" for="mp-todo-start">开始时间</label><input id="mp-todo-start" class="mp-input" type="datetime-local" value="${esc(defaultDate ? defaultDate + "T20:00" : "")}" /></div>
-          <div class="mp-field"><label class="mp-field-label" for="mp-todo-end">结束时间（可选）</label><input id="mp-todo-end" class="mp-input" type="datetime-local" value="" /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-start">开始时间</label><input id="mp-todo-start" class="mp-input" type="datetime-local" maxlength="40" value="${esc(defaultDate ? defaultDate + "T20:00" : "")}" placeholder="明天 20:00" /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-end">结束时间（可选）</label><input id="mp-todo-end" class="mp-input" type="datetime-local" maxlength="40" value="" placeholder="21:00" /></div>
+        </div>
+        <label class="mp-muted"><input id="mp-todo-natural" type="checkbox" /> 直接输入时间，可写“明天 20:00”“晚上8点”“02-29 09:00”或完整日期和时刻。</label>
+        <div class="mp-field">
+          <label class="mp-field-label" for="mp-todo-stream">提醒会话（可选）</label>
+          <select class="mp-input" id="mp-todo-stream" aria-describedby="mp-todo-delivery" ${targets?.length ? "" : "disabled"}>
+            <option value="">只记录，不自动提醒</option>
+            ${(targets || []).map((target) => `<option value="${esc(target.stream_id)}">${esc(target.label)}</option>`).join("")}
+          </select>
+          ${targets?.length ? "" : `<span class="mp-muted">${esc(targetError || (targets ? "暂无可选会话" : "正在获取会话…"))}</span>`}
+          <span class="mp-muted" id="mp-todo-delivery" role="status"></span>
         </div>
         <div class="mp-form-row">
-          <div class="mp-field"><label class="mp-field-label" for="mp-todo-remind">提前提醒天数</label><input id="mp-todo-remind" class="mp-input" type="number" min="0" max="365" value="0" /></div>
+          <div class="mp-field"><label class="mp-field-label" for="mp-todo-remind">提前提示天数（聊天参考）</label><input id="mp-todo-remind" class="mp-input" type="number" min="0" max="365" value="0" /></div>
           <div class="mp-field"><label class="mp-field-label" for="mp-todo-target">关联对象账号（可选）</label><input id="mp-todo-target" class="mp-input" maxlength="64" placeholder="QQ 号或留空" /></div>
         </div>
         <div class="mp-form-row">
@@ -2220,10 +2238,44 @@
     `;
   }
 
-  const controls = 'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]';
+  const controls = ':is(button,input,select,textarea,[tabindex="0"]):not(:disabled)';
+
+  function todoDelivery(target, kind, start) {
+    if (!target) return { summary: "未绑定会话，只记录，不自动提醒。" };
+    if (!start.trim()) return { summary: "没有开始时间，不自动提醒。" };
+    const visibility = target.user_id
+      ? "私聊提醒仅对所选用户可见。关联对象可留空，填写时须与该用户一致。"
+      : "群聊中的提醒对全群可见。";
+    if (kind === "care_note") return { summary: "日常关心仅在聊天时参考，不自动提醒。", detail: visibility };
+    const calendar = state.overview?.modules?.calendar?.data;
+    if (calendar?.native_reminder_enabled === false) {
+      return { summary: "麦记「插件主动发提醒」已关闭，仅记录待办，不自动提醒。", detail: "麦麦仍可能在聊天时提及。" + visibility };
+    }
+    if (calendar?.native_reminder_enabled !== true) {
+      return { summary: "主动提醒开关状态未确认，请检查麦记的「插件主动发提醒」设置。", detail: visibility };
+    }
+    if (calendar.enabled === false) return { summary: "麦记已停用，无法主动提醒。" };
+    return {
+      summary: "主动提醒已开启，到期后按条件尝试发送。",
+      detail: "仅限仍在生效范围内的会话，超过补发时限不再发送。" + visibility,
+    };
+  }
+
+  function updateDeliveryHint() {
+    const stream = document.getElementById("mp-todo-stream");
+    if (!stream) return;
+    const target = state.modalData.targets?.find((item) => item.stream_id === stream.value);
+    const kind = document.getElementById("mp-todo-type").value;
+    const start = document.getElementById("mp-todo-start").value;
+    const delivery = document.getElementById("mp-todo-delivery");
+    const { summary, detail = "" } = todoDelivery(target, kind, start);
+    const hint = summary + detail;
+    if (delivery.textContent !== hint) delivery.textContent = hint;
+  }
 
   function keyFor(control) {
     if (!control) return "";
+    if (control.dataset.schedField) return `${control.dataset.schedIdx}:${control.dataset.schedField}`;
     if (control.id) return control.id;
     if (control.name) return `${control.name}:${control.value}`;
     return JSON.stringify(control.dataset);
@@ -2275,10 +2327,13 @@
     }
     page.inert = Boolean(state.modal);
     if (state.modal) {
-      const form = state.modalData.feedForm || state.modalData.evForm || state.modalData;
+      const markup = renderModal();
+      const draft = state.modalData.draft;
+      const form = draft?.week[draft.tab] || state.modalData.feedForm || state.modalData.evForm || state.modalData;
       const sameForm = mountedForm === form;
-      updateRegion(dialogs, renderModal(), sameForm);
+      updateRegion(dialogs, markup, sameForm);
       mountedForm = form;
+      if (state.modal === "cal-add") updateDeliveryHint();
       if (!dialogs.contains(document.activeElement)) {
         const initial = dialogs.querySelector("input:not(:disabled):not([readonly]),textarea:not([readonly]),select:not(:disabled)");
         (initial || dialogs.querySelector(controls))?.focus({ preventScroll: true });
@@ -2293,7 +2348,7 @@
   }
 
   function captureEdit(target) {
-    if (target.id || target.name) target.dataset.edited = "1";
+    if (target.id || target.name || target.dataset.schedField) target.dataset.edited = "1";
     if (target.dataset.schedField && state.modalData.draft) {
       const draft = state.modalData.draft;
       const block = draft.week[draft.tab]?.[Number(target.dataset.schedIdx)];
@@ -2307,6 +2362,7 @@
   app.addEventListener("input", (event) => {
     const target = event.target;
     captureEdit(target);
+    if (target.id === "mp-todo-start") updateDeliveryHint();
     if (target.dataset.circleSearch) {
       state.circleSearch = target.value;
       if (event.isComposing) return;
@@ -2326,6 +2382,27 @@
   app.addEventListener("change", async (event) => {
     const target = event.target;
     captureEdit(target);
+    if (target.id === "mp-todo-natural") {
+      const fields = [document.getElementById("mp-todo-start"), document.getElementById("mp-todo-end")];
+      const type = target.checked ? "text" : "datetime-local";
+      const check = document.createElement("input");
+      check.type = type;
+      if (!target.checked && fields.some((field) => {
+        check.value = field.value;
+        return field.value && !check.value;
+      })) {
+        target.checked = true;
+        showToast("切回日期选择器前请先填写完整日期和时刻，或清空时间。", true);
+        return;
+      }
+      for (const field of fields) {
+        field.type = type;
+        captureEdit(field);
+      }
+      updateDeliveryHint();
+      return;
+    }
+    if (["mp-todo-stream", "mp-todo-type", "mp-todo-start"].includes(target.id)) updateDeliveryHint();
     if (target.id === "mp-todo-repeat") {
       const count = document.getElementById("mp-todo-count");
       count.disabled = target.value === "none";
@@ -2334,7 +2411,9 @@
       return;
     }
     if (target.dataset.groupScope) {
-      await runAction(
+      const previous = Array.from(target.options).find((option) => option.defaultSelected)?.value || "inherit";
+      target.disabled = true;
+      const saved = await runAction(
         "group_set_role",
         {
           module: target.dataset.module,
@@ -2344,6 +2423,8 @@
         },
         "生效规则已保存"
       );
+      if (!saved) target.value = previous;
+      target.disabled = false;
       return;
     }
     if (target.dataset.schedPreset && state.modalData.draft) {
@@ -2406,7 +2487,7 @@
       const list = state.modalData.draft.tab === "weekend"
         ? state.modalData.draft.week.weekend
         : state.modalData.draft.week.weekdays;
-      if (list) list.splice(idx, 1);
+      if (list) state.modalData.draft.week[state.modalData.draft.tab] = list.filter((_, index) => index !== idx);
       render();
       return;
     }
@@ -2545,6 +2626,17 @@
       state.modal = el.dataset.openModal === "circle-new" ? "circle-person" : el.dataset.openModal;
       state.modalData = {};
       render();
+      if (state.modal === "cal-add") {
+        const request = state.modalData;
+        try {
+          const response = await enqueue(() => window.maibot.query("calendar_targets", {}));
+          request.targets = response.targets;
+        } catch (err) {
+          request.targetError = err.message || "暂时无法读取提醒会话，请重新打开待办弹窗。";
+        }
+        if (request === state.modalData) render();
+        return;
+      }
       if (state.modal === "cal-export") {
         const request = state.modalData;
         try {
@@ -2703,6 +2795,16 @@
         const end = (document.getElementById("mp-todo-end")?.value || "").replace("T", " ");
         const remind_days = Number(document.getElementById("mp-todo-remind")?.value || 0);
         const target_user_id = (document.getElementById("mp-todo-target")?.value || "").trim();
+        const stream_id = document.getElementById("mp-todo-stream").value;
+        const selected = state.modalData.targets?.find((item) => item.stream_id === stream_id);
+        if (stream_id && !selected) {
+          showToast("目标会话不可用，请重新选择。", true);
+          return;
+        }
+        if (selected?.user_id && target_user_id && selected.user_id !== target_user_id) {
+          showToast("私聊会话与提醒对象不一致。", true);
+          return;
+        }
         const repeat = document.getElementById("mp-todo-repeat").value;
         const repeat_count = repeat === "none" ? 1 : Number(document.getElementById("mp-todo-count").value);
         if (repeat !== "none" && (!Number.isInteger(repeat_count) || repeat_count < 2 || repeat_count > 12)) {
@@ -2711,8 +2813,8 @@
         }
         ok = await runAction(
           "calendar_add_todo",
-          { owner_type, flexibility, text, start, end, remind_days, target_user_id, repeat, repeat_count },
-          "待办已保存"
+          { owner_type, flexibility, text, start, end, remind_days, target_user_id, stream_id, repeat, repeat_count },
+          "待办已保存。" + todoDelivery(selected, owner_type, start).summary
         );
       } else if (mode === "circle-person") {
         const platform = (document.getElementById("mp-p-plat")?.value || "qq").trim();

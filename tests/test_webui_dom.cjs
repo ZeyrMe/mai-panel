@@ -13,7 +13,11 @@ async function panel(context, data, handlers = {}) {
   const { document } = window;
   const select = selector => document.querySelector(selector);
   const timers = new Map();
-  window.setTimeout = (handler, delay) => timers.set(delay, handler);
+  window.setTimeout = (handler, delay) => {
+    timers.set(delay, () => { timers.delete(delay); handler(); });
+    return delay;
+  };
+  window.clearTimeout = (timer) => timers.delete(timer);
   window.maibot = {
     ready: Promise.resolve(),
     async query(name, args) {
@@ -21,8 +25,10 @@ async function panel(context, data, handlers = {}) {
         const modules = Object.fromEntries(Object.entries(data).map(([key, value]) => [key, {
           data: value, installed: true, ok: true, latency_ms: 10,
         }]));
-        return { generated_at: 1800000000, enabled: true, modules, links: {} };
+        const response = { generated_at: 1800000000, enabled: true, modules, links: {} };
+        return handlers.overview ? handlers.overview(response) : response;
       }
+      if (name === "calendar_targets" && !handlers[name]) return { targets: [] };
       return handlers[name](args);
     },
     async action(name, args) {
@@ -132,4 +138,140 @@ test("schedule edits retain the other block settings", async context => {
   await settle();
   assert.deepEqual(saved.weekdays[0], { ...block, title: "午餐" });
   assert.deepEqual(saved.overrides, week.overrides);
+});
+
+test("schedule polling keeps the active selection and never reuses edits in other blocks", async context => {
+  const block = { title: "午饭", start: "11:00", end: "12:00" };
+  const week = { weekdays: [block, { ...block, title: "午休" }], weekend: [{ ...block, title: "聚餐" }] };
+  const { select, change, timers, document } = await panel(context, {
+    day: { enabled: false, week_template: week, available_presets: { worker: week } },
+    insights: { jobs: { refresh: true } },
+  });
+  select('[data-open-modal="day-schedule"]').click();
+  const field = '[data-sched-field="title"]';
+  const title = change(field, "午餐和咖啡");
+  title.focus();
+  title.setSelectionRange(2, 4);
+  timers.get(3000)();
+  await settle();
+  assert.equal(select(field), title);
+  assert.equal(document.activeElement, title);
+  assert.deepEqual([title.selectionStart, title.selectionEnd], [2, 4]);
+  select('[data-sched-tab="weekend"]').click();
+  assert.equal(select(field).value, "聚餐");
+  select('[data-sched-tab="weekdays"]').click();
+  assert.equal(select(field).value, "午餐和咖啡");
+  select('[data-sched-del="0"]').click();
+  assert.equal(select(field).value, "午休");
+});
+
+test("failed group scope changes roll back and failed polls back off and resume", async context => {
+  let fail = false;
+  const { select, change, timers } = await panel(context, { insights: { jobs: { refresh: true } } }, {
+    overview: response => {
+      if (fail) throw new Error("模拟超时");
+      response.links.group_roles = [{ platform: "qq", group_id: "9", modules: { insights: "仅可查询" }, scope_rules: { insights: "include" } }];
+      return response;
+    },
+    group_set_role: () => { throw new Error("保存失败"); },
+  });
+  select('[data-open-modal="group-roles"]').click();
+  change("[data-group-scope]", "exclude", "change");
+  await settle();
+  assert.equal(select("[data-group-scope]").value, "include");
+  assert.equal(select("[data-group-scope]").disabled, false);
+  fail = true;
+  for (const delay of [3000, 5000, 10000, 20000]) {
+    timers.get(delay)();
+    await settle();
+  }
+  fail = false;
+  timers.get(30000)();
+  await settle();
+  assert.equal(timers.has(3000), true);
+  assert.equal(select("[data-group-scope]").value, "include");
+});
+
+test("calendar reminders require a selected stream and accept natural times", async context => {
+  let saved;
+  const { select, change } = await panel(context, { calendar: { ready: true, today: "2026-12-15" } }, {
+    calendar_targets: () => ({ targets: [{ stream_id: "private", label: "私聊 <朋友>", user_id: "9" }] }),
+    calendar_add_todo: args => { saved = args; return { ok: true }; },
+  });
+  select('[data-open-modal="cal-add"]').click();
+  await settle();
+  assert.equal(select("#mp-todo-stream").value, "");
+  assert.match(select("#mp-todo-delivery").textContent, /不自动提醒/);
+  assert.match(select("#mp-todo-stream").textContent, /<朋友>/);
+  change("#mp-todo-stream", "private", "change");
+  assert.match(select("#mp-todo-delivery").textContent, /开关状态未确认/);
+  change("#mp-todo-target", "other");
+  select("#mp-todo-natural").click();
+  assert.equal(select("#mp-todo-start").type, "text");
+  change("#mp-todo-start", "明天 晚上8点");
+  select('[data-submit-modal="cal-add"]').click();
+  await settle();
+  assert.equal(saved, undefined);
+  assert.match(select("#mp-status").textContent, /私聊/);
+  change("#mp-todo-target", "9");
+  select('[data-submit-modal="cal-add"]').click();
+  await settle();
+  assert.equal(saved.start, "明天 晚上8点");
+  assert.equal(saved.stream_id, "private");
+  assert.match(select("#mp-status").textContent, /已保存.*开关状态未确认/);
+});
+
+test("disabled native reminders still save the binding without promising a send", async context => {
+  let saved;
+  const { select, change } = await panel(context, {
+    calendar: { ready: true, today: "2026-12-15", native_reminder_enabled: false },
+  }, {
+    calendar_targets: () => ({ targets: [{ stream_id: "group", label: "群聊", user_id: "" }] }),
+    calendar_add_todo: args => { saved = args; return { ok: true }; },
+  });
+  select('[data-open-modal="cal-add"]').click();
+  await settle();
+  change("#mp-todo-text", "准备材料");
+  change("#mp-todo-stream", "group", "change");
+  assert.match(select("#mp-todo-delivery").textContent, /插件主动发提醒.*已关闭.*仅记录.*聊天时提及.*全群可见/);
+  select('[data-submit-modal="cal-add"]').click();
+  await settle();
+  assert.equal(saved.stream_id, "group");
+  assert.match(select("#mp-status").textContent, /已保存.*已关闭.*不自动提醒/);
+});
+
+test("only a boolean true enables conditional reminder hints across refreshes", async context => {
+  const calendar = { ready: true, today: "2026-12-15", native_reminder_enabled: true };
+  const { select, change, timers } = await panel(context, {
+    calendar, insights: { jobs: { refresh: true } },
+  }, {
+    calendar_targets: () => ({ targets: [
+      { stream_id: "group", label: "群聊", user_id: "" },
+      { stream_id: "private", label: "私聊", user_id: "9" },
+    ] }),
+    calendar_add_todo: () => ({ ok: true }),
+  });
+  select('[data-open-modal="cal-add"]').click();
+  await settle();
+  const hint = () => select("#mp-todo-delivery").textContent;
+  change("#mp-todo-stream", "group", "change");
+  assert.match(hint(), /已开启.*尝试发送.*生效范围.*补发时限.*全群可见/);
+  change("#mp-todo-stream", "private", "change");
+  assert.match(hint(), /尝试发送.*仅对所选用户可见.*须与该用户一致/);
+  change("#mp-todo-type", "care_note", "change");
+  assert.match(hint(), /日常关心.*不自动提醒/);
+  change("#mp-todo-type", "self", "change");
+  change("#mp-todo-start", "");
+  assert.match(hint(), /没有开始时间.*不自动提醒/);
+  change("#mp-todo-start", "2026-12-17T08:30");
+  for (const value of ["true", "false", 1, null, false, true]) {
+    calendar.native_reminder_enabled = value;
+    timers.get(3000)();
+    await settle();
+    assert.equal(select("#mp-todo-stream").value, "private");
+    assert.match(hint(), value === true ? /尝试发送/ : value === false ? /已关闭/ : /状态未确认/);
+  }
+  select('[data-submit-modal="cal-add"]').click();
+  await settle();
+  assert.match(select("#mp-status").textContent, /已保存.*尝试发送/);
 });

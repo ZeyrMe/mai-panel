@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from collections import Counter
 
 
 def anchor(value, kind="group"):
@@ -14,6 +15,45 @@ def anchor(value, kind="group"):
 
 
 class DirectoryMixin:
+    async def reminder_targets(self):
+        if not self.config.enabled:
+            raise ValueError("麦麦生活台当前已停用")
+        try:
+            async with asyncio.timeout(self.config.module_timeout_seconds):
+                rows = await self.ctx.chat.get_all_streams(platform="all_platforms")
+        except Exception as exc:
+            raise ValueError("暂时无法读取提醒会话，请稍后重试") from exc
+        if isinstance(rows, dict) and rows.get("success"):
+            rows = rows.get("streams")
+        if not isinstance(rows, list):
+            raise ValueError("宿主未返回有效的会话列表")
+        entries = [
+            (str(row.get("stream_id") or row.get("session_id") or ""), row)
+            for row in rows
+            if isinstance(row, dict)
+        ]
+        counts = Counter(key for key, _ in entries)
+        targets = []
+        for key, row in entries:
+            if not key.strip() or key != key.strip() or len(key) > 256 or counts[key] != 1:
+                continue
+            platform = str(row.get("platform") or "").strip()
+            group = str(row.get("group_id") or "").strip()
+            user = "" if group else str(row.get("user_id") or "").strip()
+            kind = "group" if group else "private"
+            if (
+                not platform
+                or not (group or user)
+                or row.get("chat_type", kind) != kind
+                or row.get("is_group_session", bool(group)) != bool(group)
+            ):
+                continue
+            name = row.get("group_name") if group else row.get("user_cardname") or row.get("user_nickname")
+            account = f" · 账号 {row['account_id']}" if row.get("account_id") else ""
+            label = f"{'群聊' if group else '私聊'} · {platform} · {name or ''}（{group or user}）{account}"
+            targets.append({"stream_id": key, "user_id": user, "label": label})
+        return sorted(targets, key=lambda target: target["label"])
+
     async def host_lookup(self, key, callback):
         if not hasattr(self, "directory_cache"):
             self.directory_cache = {}
